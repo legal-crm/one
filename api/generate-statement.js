@@ -11,6 +11,7 @@ import { textModels } from './_lib/marketing-engine.js';
 import { fixCompliance, scanCompliance } from './_lib/marketing-compliance.js';
 import { buildStatementMasker } from './_lib/statement-masking.js';
 import { handleCallTranscript } from './_lib/routes/call-transcript.js';
+import { handleCaseBriefing } from './_lib/routes/case-briefing.js';
 import { handleGeoCheck } from './_lib/routes/geo-check.js';
 import { refreshKeywordTrends } from './_lib/routes/keyword-trend.js';
 
@@ -310,6 +311,9 @@ async function handler(req, res) {
     return handleCallSummary(req, res);
   }
   // 통화 녹음 대화록 (CL-8): 서버가 저장소에서 녹음을 읽는다
+  if (req.body?.mode === 'case-briefing') {
+    return handleCaseBriefing(req, res);
+  }
   if (req.body?.mode === 'call-transcript') {
     return handleCallTranscript(req, res);
   }

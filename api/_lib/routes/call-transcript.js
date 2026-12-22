@@ -8,6 +8,7 @@
 import { supabase, verifyAuth } from '../auth-middleware.js';
 import { checkRateLimit } from '../rate-limiter.js';
 import { buildStatementMasker } from '../statement-masking.js';
+import { LEAD_CHECK_PROMPT, sanitizeLeadCheck } from '../lead-check-facts.js';
 
 const MODELS = (process.env.CALL_TRANSCRIPT_MODELS || 'gemini-2.5-flash,gemini-flash-latest').split(',').map(s => s.trim()).filter(Boolean);
 const MIME_OK = /^audio\/(mpeg|mp3|mp4|m4a|x-m4a|aac|wav|x-wav|webm|ogg|amr|3gpp)$/;
@@ -47,6 +48,11 @@ export async function handleCallTranscript(req, res) {
     return res.status(code).json({ ok: false, error: msg });
   }
 
+  // 영업 리드에 붙은 녹음이면 상담 확인 항목 제안(SL-14)도 함께 받는다
+  const { data: recRow } = await supabase.from('call_recordings').select('sales_lead_id').eq('id', recordingId).maybeSingle();
+  const forLead = !!recRow?.sales_lead_id;
+  const prompt = forLead ? `${PROMPT}\n${LEAD_CHECK_PROMPT}` : PROMPT;
+
   const dl = await supabase.storage.from('call-recordings').download(prep.storage_path);
   if (dl.error || !dl.data) return res.status(500).json({ ok: false, error: '녹음 파일을 읽지 못했습니다.' });
   const buf = Buffer.from(await dl.data.arrayBuffer());
@@ -63,7 +69,7 @@ export async function handleCallTranscript(req, res) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
         body: JSON.stringify({
-          contents: [{ parts: [{ text: PROMPT }, { inlineData: { mimeType: mime, data: buf.toString('base64') } }] }],
+          contents: [{ parts: [{ text: prompt }, { inlineData: { mimeType: mime, data: buf.toString('base64') } }] }],
           store: false,
           generationConfig: { temperature: 0.1, maxOutputTokens: 16384, response_mime_type: 'application/json' },
         }),
@@ -95,6 +101,7 @@ export async function handleCallTranscript(req, res) {
     client_documents: m.mask(String(f.client_documents || '').slice(0, 500)),
     office_todo: m.mask(String(f.office_todo || '').slice(0, 500)),
   };
+  if (forLead) facts.lead_check = sanitizeLeadCheck(f.lead_check, x => m.mask(x));
 
   const { data: row, error: insErr } = await supabase.from('call_transcripts').insert({
     recording_id: recordingId, office_id: prep.office_id, version: prep.next_version, model: usedModel,

@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { trackDirectoryProfileOpen } from '../../services/lawyers/directoryStatsService';
 import {
   MapPin, Award, BookOpen, Briefcase, Scale, Shield, ChevronRight, Phone, Clock,
   GraduationCap, Building, Heart, Copy, Check, ExternalLink, Navigation, Home, Star, Wallet, BadgeCheck,
@@ -47,6 +48,7 @@ export default function LawyerProfileModal({
 }: LawyerProfileModalProps) {
   const [activeTab, setActiveTab] = useState<TabKey>('home');
   const [copiedAddress, setCopiedAddress] = useState(false);
+  useEffect(() => { trackDirectoryProfileOpen(lawyer.id); }, [lawyer.id]);
 
   const firmName = lawyer.firmName || lawyer.firm || '';
   const displayName = getDisplayName(lawyer);

@@ -28,6 +28,7 @@ import { sendQuickSmsOrCopy } from '../../../services/communicationService';
 import { localYmd, addDaysYmd } from '../../../utils/localDate';
 import CaseBriefingBanner from './CaseBriefingBanner';
 import CaseCommPanel from '../case/CaseCommPanel';
+import LeadTranscriptSuggestions from './LeadTranscriptSuggestions';
 import { CaseSummaryTab } from './CaseSummaryTab';
 
 interface SalesLeadDetailViewProps {
@@ -496,6 +497,7 @@ export default function SalesLeadDetailView({
               </span>
             </div>
 
+            {officeId && <LeadTranscriptSuggestions lead={currentLead} officeId={officeId} onApply={(patch) => handleBatchUpdate(patch)} />}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
               
               {/* 좌측 폼 열: 1. 기본 인적사항, 2. 직업/소득/가족, 3. 주거 형태 */}

@@ -4,7 +4,7 @@ import { supabase, isSupabaseConfigured, getAuthHeaders } from '../../supabaseCl
 export interface TranscriptSegment { speaker: '사무소' | '의뢰인' | '그 밖의 사람'; start: number | null; text: string }
 export interface CallTranscript {
   id: string; recordingId: string; version: number; model: string | null; segments: TranscriptSegment[]; summary: string;
-  facts: { next_contact?: string; client_documents?: string; office_todo?: string }; createdAt: string;
+  facts: { next_contact?: string; client_documents?: string; office_todo?: string; lead_check?: Record<string, { value: string | number; quote?: string }> }; createdAt: string;
 }
 type R<T> = { ok: true; data: T } | { ok: false; message: string };
 

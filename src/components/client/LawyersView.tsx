@@ -16,6 +16,7 @@ import {
   isPubliclyListable,
 } from './lawyerDirectory';
 import { useFavoriteLawyers } from '../../hooks/useFavoriteLawyers';
+import { trackDirectoryRegionView } from '../../services/lawyers/directoryStatsService';
 
 const ITEMS_PER_PAGE = 10;
 /** 상단 광고는 한 번에 이만큼만 보여 준다 */
@@ -344,7 +345,7 @@ export default function LawyersView({
           <FilterChips
             options={LAWYER_REGIONS.map(r => ({ value: r, label: r }))}
             value={selectedRegion}
-            onChange={(v) => { setSelectedRegion(v); setPage(1); }}
+            onChange={(v) => { setSelectedRegion(v); setPage(1); trackDirectoryRegionView(v); }}
             label="사무소 지역"
             className="flex-1 min-w-0"
           />

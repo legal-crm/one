@@ -21,6 +21,7 @@ import {
 import { listNoticeTasks } from '../../../services/comm/clientNoticeService';
 import { listLatestTranscripts, type CallTranscript } from '../../../services/comm/callTranscriptService';
 import RecordingTranscript from './RecordingTranscript';
+import CaseBriefingCard from './CaseBriefingCard';
 import KakaoNoticeSection from './KakaoNoticeSection';
 import KakaoExportImportModal from './KakaoExportImportModal';
 
@@ -331,6 +332,8 @@ export default function CaseCommPanel({ officeId, target, permissions, caseOptio
 
       {open && (
         <div className="border-t border-slate-100 px-4 py-3 space-y-3">
+          {/* 고객 종합 브리핑 (CL-9): 여러 통화 대화록 요약 → 변호사용 정리 */}
+          {canRecording && <CaseBriefingCard officeId={officeId} target={target} transcriptCount={transcripts.size} />}
           {/* 의뢰인 카톡 이름 · 담당자 카톡으로 보낼 안내 (사건만, 영업 리드는 없음) */}
           {target.workspaceKey && (
             <KakaoNoticeSection key={`notice-${noticeReload}`} officeId={officeId} workspaceKey={target.workspaceKey}
