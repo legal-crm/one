@@ -7,6 +7,7 @@
 //  * 근거 링크는 구글 검색 중계 주소라 '목표 페이지' 일치는 알 수 없고 도메인만 본다
 
 import { supabase, verifyAuth, isAdminWithMfa } from '../auth-middleware.js';
+import { reserveAiCall, recordAiUsage } from '../marketing-ai-budget.js';
 import { textModels } from '../marketing-engine.js';
 
 const SITE_DOMAIN = 'mykim.kr';
@@ -40,6 +41,7 @@ export function readGrounding(data) {
 async function askOne(question, deadline) {
   const key = geminiKey();
   if (!key) return { ok: false, error: '서버에 GEMINI_API_KEY가 설정되지 않았습니다.' };
+  try { await reserveAiCall('search'); } catch (e) { return { ok: false, error: e.message, skipped: true }; }
   let lastErr = 'AI 응답 오류';
   for (const model of textModels()) {
     const remaining = deadline - Date.now();
@@ -56,7 +58,9 @@ async function askOne(question, deadline) {
         signal: AbortSignal.timeout(Math.min(30000, remaining - 2000)),
       });
       if (!r.ok) { lastErr = `AI 응답 오류 (${r.status})`; continue; } // 다음 모델로
-      const g = readGrounding(await r.json());
+      const json = await r.json();
+      void recordAiUsage('search', json?.usageMetadata);
+      const g = readGrounding(json);
       return { ok: true, model, ...g };
     } catch (e) {
       lastErr = e?.name === 'TimeoutError' ? 'AI 응답 시간 초과' : 'AI 호출 실패';

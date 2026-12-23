@@ -4,6 +4,7 @@
 
 import { z } from 'zod';
 import { supabase } from './auth-middleware.js';
+import { aiKindFor, reserveAiCall, recordAiUsage } from './marketing-ai-budget.js';
 import {
   fixCompliance, ensureDisclaimer, scanCampaignTexts, scanCompliance,
   MARKETING_DISCLAIMER, MARKETING_DISCLAIMER_SHORT, setExtraComplianceTerms,
@@ -239,6 +240,9 @@ class AiError extends Error {
 async function geminiCall({ role, models, body, deadline, perCallMs = 45000 }) {
   const key = keyForRole(role);
   if (!key) throw new AiError('서버에 GEMINI_API_KEY가 설정되지 않았습니다.', 503);
+  // 하루 호출 한도·월 비용 상한 (M-10 2차)
+  const kind = aiKindFor(models, body);
+  try { await reserveAiCall(kind); } catch (e) { throw new AiError(e.message, 429); }
   let lastErr = null;
   for (const model of models) {
     const remaining = deadline - Date.now();
@@ -262,6 +266,7 @@ async function geminiCall({ role, models, body, deadline, perCallMs = 45000 }) {
       }
       const data = await r.json();
       const parts = data?.candidates?.[0]?.content?.parts || [];
+      void recordAiUsage(kind, data?.usageMetadata);
       if (!parts.length) { lastErr = new AiError(`${model} 빈 응답`, 502); continue; }
       return { parts, model };
     } catch (e) {

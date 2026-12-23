@@ -12,6 +12,8 @@ import { fixCompliance, scanCompliance } from './_lib/marketing-compliance.js';
 import { buildStatementMasker } from './_lib/statement-masking.js';
 import { handleCallTranscript } from './_lib/routes/call-transcript.js';
 import { handleCaseBriefing } from './_lib/routes/case-briefing.js';
+import { reserveAiCall, recordAiUsage } from './_lib/marketing-ai-budget.js';
+import { handleMarketingTokenCheck } from './_lib/routes/marketing-token-check.js';
 import { handleGeoCheck } from './_lib/routes/geo-check.js';
 import { refreshKeywordTrends } from './_lib/routes/keyword-trend.js';
 
@@ -67,6 +69,8 @@ async function handleMarketing(req, res) {
   const topic = clipText(req.body?.topic, 200);
   const theme = clipText(req.body?.theme, 60);
   if (!topic) return res.status(400).json({ ok: false, error: '주제를 입력해 주세요.' });
+  // 하루 호출 한도·월 비용 상한 (M-10 2차)
+  try { await reserveAiCall('text'); } catch (e) { return res.status(200).json({ ok: false, error: e.message, budget: true }); }
 
   // gemini-2.5 계열은 2026-10 종료 예정 → 모델 목록(MARKETING_TEXT_MODELS)을 순서대로 시도
   const deadline = Date.now() + 52000;
@@ -86,6 +90,7 @@ async function handleMarketing(req, res) {
       });
       if (!r.ok) { lastError = `AI 응답 오류 (${r.status})`; continue; }
       const data = await r.json();
+      void recordAiUsage('text', data?.usageMetadata);
       const rawText = (data?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
       const clean = rawText.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '').trim();
       const parsed = JSON.parse(clean);
@@ -326,6 +331,10 @@ async function handler(req, res) {
     return handleGeoCheck(req, res);
   }
   // [마케팅] 자동화 L2 낮 자동 게시 (M-1): pg_cron 토큰 호출만
+  // [마케팅] SNS 채널 토큰 점검 (M-10 2차): 매일 pg_cron 또는 관리자 '지금 점검'
+  if (req.body?.mode === 'mk-token-check') {
+    return handleMarketingTokenCheck(req, res);
+  }
   if (req.body?.mode === 'mk-auto-publish') {
     return handleAutoPublish(req, res);
   }

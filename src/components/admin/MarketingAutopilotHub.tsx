@@ -134,14 +134,15 @@ const CHANNEL_FULL_CONTENTS: {
 };
 
 // --- MAIN COMPONENT ---
-export default function MarketingAutopilotHub() {
-  const [activeTab, setActiveTab] = useState('오늘의 오토파일럿');
+/** only: 관제센터(M-10)에서 이 화면의 일부 탭만 보여 줄 때 (탭 이름 목록) */
+export default function MarketingAutopilotHub({ only }: { only?: string[] } = {}) {
+  const [activeTab, setActiveTab] = useState(only?.[0] ?? '오늘의 오토파일럿');
   const [studioChannel] = useState('blog');
   const [activeBlogContent, setActiveBlogContent] = useState<BlogContentData>(DDOK_BLOG_PRESETS_DATA[0]);
   // 캘린더에서 고른 날짜의 캠페인을 오토파일럿 탭에서 연다 (null = 오늘)
   const [openDate, setOpenDate] = useState<string | null>(null);
 
-  const tabs = [
+  const allTabs = [
     { id: '오늘의 오토파일럿', icon: RefreshCcw },
     { id: '자동화 설정', icon: Gauge },
     { id: 'AI 키·연동 상태', icon: Key },
@@ -149,19 +150,20 @@ export default function MarketingAutopilotHub() {
     { id: '365일 캘린더', icon: CalendarIcon },
     { id: '운영 현황', icon: BarChart3 }
   ];
+  const tabs = only ? allTabs.filter(t => only.includes(t.id)) : allTabs;
 
   return (
-    <div className="min-h-screen bg-[#0B0F19] text-white p-4 md:p-6 lg:p-8">
+    <div className={`bg-[#0B0F19] text-white ${only ? 'p-0' : 'min-h-screen p-4 md:p-6 lg:p-8'}`}>
       {/* Header */}
-      <div className="mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      {!only && <div className="mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-white mb-2">마케팅 오토파일럿 허브</h1>
           <p className="text-slate-400 text-sm">매일 뉴스 → 요일 테마 → 6채널 초안 생성 → 광고 규정 검사 → 승인 → 게시. 승인 전에는 어떤 채널에도 게시하지 않습니다. 자동화 L2에서는 표시가 없는 아침 초안만 자동 승인하고 스레드·페이스북에 시간표대로 올립니다.</p>
         </div>
-      </div>
+      </div>}
 
       {/* Tabs */}
-      <div className="flex overflow-x-auto space-x-2 mb-6 pb-2 scrollbar-hide border-b border-[#1E293B]/60">
+      {tabs.length > 1 && <div className="flex overflow-x-auto space-x-2 mb-6 pb-2 scrollbar-hide border-b border-[#1E293B]/60">
         {tabs.map(tab => (
           <button
             key={tab.id}
@@ -176,7 +178,7 @@ export default function MarketingAutopilotHub() {
             <span>{tab.id}</span>
           </button>
         ))}
-      </div>
+      </div>}
 
       {/* Content Area */}
       <div className="animate-fadeIn">

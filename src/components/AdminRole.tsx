@@ -5121,7 +5121,7 @@ export default function AdminRole({
           {/* TAB 9: 마케팅·검색 관제센터 (M-10) */}
           {(activeTab === 'marketing' || activeTab === 'seo_geo') && (
             <div className="animate-fadeIn">
-              <MarketingControlCenter defaultSection={activeTab === 'seo_geo' ? 'search' : 'marketing'} />
+              <MarketingControlCenter defaultSection={activeTab === 'seo_geo' ? 'search' : 'marketing'} onOpenContents={() => { setContentSubTab('news'); setActiveTab('contents'); }} />
             </div>
           )}
 

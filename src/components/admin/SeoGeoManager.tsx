@@ -30,6 +30,7 @@ import KeywordBankPanel from './marketing/KeywordBankPanel';
 //  - 검색엔진 콘솔 내부 상태(제출·색인 수)는 외부에서 알 수 없으므로 관리자 체크리스트로 기록 (서버 admin_seo_state, 2026-10-31 M0)
 // ============================================================
 
+export type SeoTabId = TabId;
 type TabId = 'health' | 'portals' | 'geo' | 'onpage' | 'indexing' | 'channels' | 'keywords';
 type PortalId = 'google' | 'naver' | 'bing';
 
@@ -158,8 +159,9 @@ const card = 'bg-[#111622] rounded-2xl border border-slate-800 p-5 md:p-6';
 const btnGhost = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 transition-colors cursor-pointer min-h-[36px] disabled:opacity-50 disabled:cursor-not-allowed';
 const btnPrimary = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs text-white font-bold transition-colors cursor-pointer min-h-[36px] disabled:opacity-50 disabled:cursor-not-allowed';
 
-export default function SeoGeoManager() {
-  const [tab, setTab] = useState<TabId>('health');
+/** only: 관제센터(M-10)에서 이 화면의 일부 탭만 보여 줄 때 */
+export default function SeoGeoManager({ only }: { only?: TabId[] } = {}) {
+  const [tab, setTab] = useState<TabId>(only?.[0] ?? 'health');
   const [diag, setDiag] = useState<SiteDiagnostics | null>(null);
   const [diagLoading, setDiagLoading] = useState(false);
   const [crawl, setCrawl] = useState<CrawlResult[] | null>(null);
@@ -343,13 +345,16 @@ export default function SeoGeoManager() {
     { id: 'onpage', label: '온페이지 & SERP 미리보기', Icon: Eye },
     { id: 'indexing', label: '즉시 색인 (IndexNow)', Icon: Send },
   ];
+  const visibleTabs = only ? tabs.filter(t => only.includes(t.id)) : tabs;
+  const showStats = !only || only.includes('health') || only.includes('portals');
+  const showTabBar = visibleTabs.length > 1;
 
   return (
     <div className="space-y-6 animate-fadeIn text-slate-100 pb-12">
       {/* ── 헤더 ── */}
-      <div className="bg-gradient-to-r from-slate-900 via-indigo-950/40 to-slate-900 border border-slate-800 rounded-3xl p-6 md:p-8 shadow-xl relative overflow-hidden">
+      {(showStats || showTabBar) && <div className="bg-gradient-to-r from-slate-900 via-indigo-950/40 to-slate-900 border border-slate-800 rounded-3xl p-6 md:p-8 shadow-xl relative overflow-hidden">
         <div className="absolute top-0 right-0 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+        {showStats && <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-2xl bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">
               <Globe className="w-6 h-6" aria-hidden="true" />
@@ -385,13 +390,13 @@ export default function SeoGeoManager() {
               <div className="w-full bg-slate-800 h-2.5 rounded-full overflow-hidden" role="progressbar" aria-valuenow={checklistPct} aria-valuemin={0} aria-valuemax={100} aria-label="콘솔 등록 체크리스트 진행률">
                 <div className="bg-gradient-to-r from-indigo-500 to-emerald-400 h-full transition-all duration-500" style={{ width: `${checklistPct}%` }} />
               </div>
-              <p className="text-xs text-slate-500 mt-2">관리자가 직접 기록 (이 브라우저에 저장)</p>
+              <p className="text-xs text-slate-400 mt-2">관리자가 직접 기록 (서버에 저장)</p>
             </div>
           </div>
-        </div>
+        </div>}
 
-        <div className="flex overflow-x-auto gap-2 mt-6 pt-4 border-t border-slate-800/80 scrollbar-hide" role="tablist" aria-label="SEO GEO 메뉴">
-          {tabs.map(t => (
+        {showTabBar && <div className={`flex overflow-x-auto gap-2 scrollbar-hide ${showStats ? 'mt-6 pt-4 border-t border-slate-800/80' : ''}`} role="tablist" aria-label="SEO GEO 메뉴">
+          {visibleTabs.map(t => (
             <button
               key={t.id}
               type="button"
@@ -406,8 +411,8 @@ export default function SeoGeoManager() {
               <span>{t.label}</span>
             </button>
           ))}
-        </div>
-      </div>
+        </div>}
+      </div>}
 
       {isLocal && (
         <div className="bg-amber-500/5 border border-amber-500/30 rounded-2xl p-4 flex items-start gap-3 text-xs text-amber-200">
