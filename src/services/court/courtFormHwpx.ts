@@ -13,9 +13,11 @@ import { buildHwpx, fetchTemplate } from './hwpxBuilder';
 import { guard, runGuard, RRN_RE, type GuardIssue } from './courtDocGuard';
 import { d5101, d5103, d5105 } from './courtFormHwpxAttachments';
 import { bankruptcyDischargeOnly, bankruptcyPetition, d5108, d5109, d5116, d5122, discharge, exemptAssetRows, svc } from './courtFormHwpxMore';
+import { certRequest, d5120, d5121, payCertRequest, recordRequest, smsBankruptcy, smsRehab } from './courtFormHwpxPractice';
 
 export type FilledFormCode = 'D5100' | 'D5106' | 'D5101' | 'D5103' | 'D5105' | 'D5110' | 'D5111' | 'D5113' | 'D5114' | 'POA'
-  | 'SVC' | 'D5108' | 'D5109' | 'D5116' | 'D5122' | 'DISCH' | 'BKP' | 'BKD';
+  | 'SVC' | 'D5108' | 'D5109' | 'D5116' | 'D5122' | 'DISCH' | 'BKP' | 'BKD'
+  | 'SMSR' | 'SMSB' | 'CERT' | 'PAYCERT' | 'D5120' | 'D5121' | 'RECORD';
 
 /** 묶음: rehab = 회생 신청 핵심(기본 선택) · rehab_extra = 회생 부속·면책(필요할 때 고름) · bankruptcy = 파산·면책 */
 export type FilledFormGroup = 'rehab' | 'rehab_extra' | 'bankruptcy';
@@ -39,6 +41,14 @@ export const FILLED_FORMS: Record<FilledFormCode, { title: string; path: string;
   DISCH: { title: '개인회생 면책신청서', path: '/court-forms/hwpx/개인회생 면책신청서.hwpx', order: 20, group: 'rehab_extra' },
   BKP: { title: '파산 및 면책 신청서', path: '/court-forms/hwpx/1.파산및면책신청서.hwpx', order: 1, group: 'bankruptcy' },
   BKD: { title: '면책신청서(파산 뒤 따로 신청)', path: '/court-forms/hwpx/10.면책신청서.hwpx', order: 2, group: 'bankruptcy' },
+  // 4묶음: 접수 뒤 실무 서식 (courtFormHwpxPractice.ts)
+  SMSR: { title: '휴대전화 문자 알림 신청서(개인회생)', path: '/court-forms/hwpx/(개회)휴대전화를 통한 알림서비스(문자메시지) 신청서.hwpx', order: 30, group: 'rehab_extra' },
+  D5120: { title: '채권자목록 수정허가 신청서', path: '/court-forms/hwpx/채권자목록 수정허가신청서(D5120).hwpx', order: 31, group: 'rehab_extra' },
+  D5121: { title: '변제계획 수정안 제출서', path: '/court-forms/hwpx/변제계획 수정안제출서(D5121) (1).hwpx', order: 32, group: 'rehab_extra' },
+  CERT: { title: '개인회생사건 관련 제증명 신청서(서울회생법원)', path: '/court-forms/hwpx/(서울회생법원)개인회생사건관련 제증명 신청서.hwpx', order: 33, group: 'rehab_extra' },
+  PAYCERT: { title: '변제수행 납입증명 신청서', path: '/court-forms/hwpx/변제수행납입증명신청서.hwpx', order: 34, group: 'rehab_extra' },
+  RECORD: { title: '재판기록 열람·복사 등 신청서', path: '/court-forms/hwpx/[별지 2]회생, 파산 재판기록 열람복사 등 신청서 (2026).hwpx', order: 35, group: 'rehab_extra' },
+  SMSB: { title: '휴대전화 문자 알림 신청서(개인파산)', path: '/court-forms/hwpx/(개파)휴대전화를 통한 알림서비스(문자메시지) 신청서.hwpx', order: 30, group: 'bankruptcy' },
 };
 
 const won = (n?: number) => (Number.isFinite(n) ? `${Math.round(n as number).toLocaleString('ko-KR')}` : '');
@@ -336,8 +346,18 @@ export function courtFormEdits(code: FilledFormCode, d: CourtFilingMasterData, r
     case 'DISCH': return discharge(d, rrn);
     case 'BKP': return bankruptcyPetition(d, rrn);
     case 'BKD': return bankruptcyDischargeOnly(d, rrn);
+    case 'SMSR': return smsRehab(d);
+    case 'SMSB': return smsBankruptcy(d);
+    case 'CERT': return certRequest(d);
+    case 'PAYCERT': return payCertRequest(d, rrn);
+    case 'D5120': return d5120(d);
+    case 'D5121': return d5121(d);
+    case 'RECORD': return recordRequest(d);
   }
 }
+
+const PRACTICE: FilledFormCode[] = ['SMSR', 'SMSB', 'CERT', 'PAYCERT', 'D5120', 'D5121', 'RECORD'];
+const PRACTICE_NEEDS_CASE: FilledFormCode[] = ['CERT', 'PAYCERT', 'D5120', 'D5121', 'RECORD'];
 
 /** 출력 전 검사 (H-3): 필수 항목·합계·주민번호 형식 */
 export function courtFormGuard(code: FilledFormCode, d: CourtFilingMasterData, rrn: string): { blocks: GuardIssue[]; warns: GuardIssue[]; ok: boolean } {
@@ -373,7 +393,17 @@ export function courtFormGuard(code: FilledFormCode, d: CourtFilingMasterData, r
     code === 'DISCH' ? { level: 'warn', message: '면책신청서 날짜는 비워 뒀어요. 변제를 마친 뒤 접수하는 날로 적어 주세요.' } : null,
     code === 'DISCH' && !caseNo(d) ? { level: 'block', message: '사건번호가 없어요. 면책신청서는 사건번호를 등록한 뒤 만들 수 있어요.' } : null,
     code === 'BKP' ? { level: 'warn', message: '등록기준지·우편번호·지원기관 칸은 한글에서 채워 주세요.' } : null,
-    !caseNo(d) && code !== 'D5100' && code !== 'BKP' && code !== 'BKD' && code !== 'DISCH' && code !== 'D5122' ? { level: 'warn', message: '사건번호가 아직 없어요. 접수 전 서류면 그대로 두고, 접수 뒤 서류면 사건번호를 먼저 등록하세요.' } : null,
+    PRACTICE.includes(code) ? { level: 'warn', message: '작성일은 출력한 날로 넣었어요. 다른 날 내면 한글에서 고쳐 주세요.' } : null,
+    PRACTICE_NEEDS_CASE.includes(code) && !caseNo(d) ? { level: 'block', message: '사건번호가 없어요. 이 서류는 접수된 사건에서만 낼 수 있어요.' } : null,
+    (code === 'SMSR' || code === 'SMSB') && !d.debtor.phone ? { level: 'warn', message: '휴대전화 번호가 없어요. 한글에서 적어 주세요.' } : null,
+    code === 'SMSB' && caseNo(d) && !/하단/.test(caseNo(d)) ? { level: 'warn', message: '파산 사건번호(하단)가 아니라 사건 칸을 비워 뒀어요. 한글에서 적어 주세요.' } : null,
+    code === 'CERT' && court(d) !== '서울회생법원' ? { level: 'warn', message: '이 양식은 서울회생법원 양식이에요. 다른 법원은 그 법원 제증명 신청서를 쓰는 게 안전해요.' } : null,
+    code === 'CERT' ? { level: 'warn', message: '발급받을 증명(□)과 통 수는 한글에서 표시해 주세요.' } : null,
+    code === 'PAYCERT' ? { level: 'warn', message: '② 현재까지의 변제예상금액·③ 총입금액·⑥ 미납액은 변제 수행 장부를 보고 한글에서 적어 주세요.' } : null,
+    code === 'D5120' ? { level: 'warn', message: '수정 사항의 요지(□)와 수정 전·후 표를 한글에서 채우고, 수정한 채권자목록(별지)과 소명자료를 함께 내세요.' } : null,
+    code === 'D5121' ? { level: 'warn', message: '수정 사유(착오·채권자목록 수정·수정명령)와 수정 사항의 요지(□)·수정 전·후 표를 한글에서 채우고, 수정한 변제계획안(별지)을 함께 내세요.' } : null,
+    code === 'RECORD' ? { level: 'warn', message: '신청 구분·신청 사유·열람 범위·재판부는 한글에서 채워 주세요. 범위는 서면을 구체적으로 적어야 해요(기록 전체로 적으면 허가되지 않을 수 있어요).' } : null,
+    !caseNo(d) && code !== 'D5100' && code !== 'BKP' && code !== 'BKD' && code !== 'DISCH' && code !== 'D5122' && !PRACTICE_NEEDS_CASE.includes(code) ? { level: 'warn', message: '사건번호가 아직 없어요. 접수 전 서류면 그대로 두고, 접수 뒤 서류면 사건번호를 먼저 등록하세요.' } : null,
   ]);
 }
 

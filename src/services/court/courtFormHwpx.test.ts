@@ -30,7 +30,7 @@ const master = (n: number): any => ({
   ledgerTotals: { annualTotalIncome: 0, annualTotalDeductions: 0, annualNetIncome: 36_000_000, monthlyAverageIncome: 3_000_000 },
   statement: { education: '2005. 2. TEST고등학교 졸업', maritalHistory: '', housingType: '임차(전월세) 주택', housingDetail: '', housingStartDate: '2022-03-01', hasLitigationOrSeizure: true, debtCauses: ['생활비 부족', '사기 피해'], detailedReasonEssay: 'TEST 사유 첫 줄\n둘째 줄' },
 });
-const expectText: Partial<Record<FilledFormCode, string>> = { D5106: 'TEST채권자3', D5101: 'TEST은행', D5103: '시험회사', D5105: 'TEST 사유 첫 줄' };
+const expectText: Partial<Record<FilledFormCode, string>> = { D5106: 'TEST채권자3', D5101: 'TEST은행', D5103: '시험회사', D5105: 'TEST 사유 첫 줄', RECORD: '변호사 김변호' };
 
 const read = (code: FilledFormCode) => fs.readFileSync(path.resolve('public', FILLED_FORMS[code].path.replace(/^\//, '')));
 
@@ -176,5 +176,55 @@ describe('회생 부속·면책·파산 서식 채움 (H-1 2·3묶음)', () => {
     const m = master(1); m.court.caseNumber = '';
     expect(courtFormGuard('D5122', m, '').ok).toBe(false);
     expect(courtFormGuard('D5122', master(1), '').warns.some(w => /예시 문장/.test(w.message))).toBe(true);
+  });
+});
+
+describe('접수 뒤 실무 서식 채움 (H-1 4묶음)', () => {
+  const xmlOf = async (code: FilledFormCode, m: any, rrn = '9001011234567') => {
+    const r = await buildHwpx(read(code), courtFormEdits(code, m, rrn));
+    expect(r.missing).toEqual([]);
+    return (await JSZip.loadAsync(r.bytes!)).file('Contents/section0.xml')!.async('string');
+  };
+  it('문자 알림 신청서(회생·파산): 사건·이름·휴대전화·법원', async () => {
+    const x = await xmlOf('SMSR', master(1));
+    expect(x).toContain('2026개회1234 개인회생');
+    expect(x).toContain('▣ 휴대전화번호: 010-1111-2222');
+    expect(x).toContain('수원회생법원 귀중');
+    const m = master(1); m.court.caseType = '하단';
+    const b = await xmlOf('SMSB', m);
+    expect(b).toContain('2026하단1234 파산(20   하면    면책)');
+    expect(b).toContain('휴대전화번호: 010-1111-2222');
+    expect(courtFormGuard('SMSB', master(1), '').warns.some(w => /하단/.test(w.message))).toBe(true);
+  });
+  it('제증명·열람복사: 대리인이 신청인, 열람 수수료 면제 표시', async () => {
+    const c = await xmlOf('CERT', master(1), '');
+    expect(c).toContain('채무자 홍길동의 대리인 변호사 김변호');
+    expect(c).toContain('자격: 채무자 대리인');
+    expect(c).toContain('연락 가능한 전화번호: 02-111-2222');
+    expect(courtFormGuard('CERT', master(1), '').warns.some(w => /서울회생법원 양식/.test(w.message))).toBe(true);
+    const r = await xmlOf('RECORD', master(1), '');
+    expect(r).toContain('변호사 김변호');
+    expect(r).toContain('test@example.test');
+    expect(r).toContain('2026개회1234');
+    expect(r).toContain('■  면  제');
+  });
+  it('변제수행 납입증명: 월 가용소득·최초 변제기일·회차, 사건번호 없으면 막음', async () => {
+    const x = await xmlOf('PAYCERT', master(1));
+    expect(x).toContain('① 월 가용소득: 1,000,000원');
+    expect(x).toContain('④ 최초변제기일: 2027. 1. 25.');
+    expect(x).toContain('⑤ 총 변제 회차: 36회');
+    expect(x).toContain('(900101-1234567)');
+    const m = master(1); m.court.caseNumber = '';
+    expect(courtFormGuard('PAYCERT', m, '').ok).toBe(false);
+  });
+  it('D5120·D5121: 처음 제출일·대리인·법원', async () => {
+    const a = await xmlOf('D5120', master(1), '');
+    expect(a).toContain('사유로 2026. 11. 2. 제출한 개인회생채권자목록');
+    expect(a).toContain('대 리 인   변호사 김변호');
+    expect(a).toContain('수원회생법원 귀중');
+    const b = await xmlOf('D5121', master(1), '');
+    expect(b).toContain('사유로 2026. 11. 2. 제출한 변제계획안');
+    expect(b).toContain('대리인 변호사   김변호   (서명 또는 날인)');
+    expect(courtFormGuard('D5121', master(1), '').warns.some(w => /수정한 변제계획안/.test(w.message))).toBe(true);
   });
 });

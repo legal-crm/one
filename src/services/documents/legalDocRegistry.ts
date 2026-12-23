@@ -423,7 +423,7 @@ export const ALL_LEGAL_DOC_REGISTRY: LegalDocItem[] = [
     isPendingUpload: false,
     hwpxFileName: '파산금지명령신청서.hwpx',
     downloadUrl: '/court-forms/hwpx/%ED%8C%8C%EC%82%B0%EA%B8%88%EC%A7%80%EB%AA%85%EB%A0%B9%EC%8B%A0%EC%B2%AD%EC%84%9C.hwpx',
-    officialSourceNote: '금지명령 신청서(D5114) 준용',
+    officialSourceNote: '금지명령 신청서(D5114) 준용 — 파일 내용은 개인회생 금지명령 양식이라 파산 사건 취지로 고쳐 써야 함(자동 채우기 대상 아님)',
     priorityLevel: 'NORMAL',
     defaultPurpose: '신청인에 대한 귀원 파산사건에 관하여 파산선고에 대한 결정이 있을 때까지 다음의 각 절차 또는 행위를 금지한다.\n1. 파산채권에 기하여 신청인 소유의 유체동산 및 급여채권에 대하여 하는 강제집행·가압류 또는 가처분.\n2. 파산채권을 변제받거나 변제를 요구하는 일체의 행위.\n라는 결정을 구합니다.',
     defaultReasonTemplate: '1. 신청인은 귀원에 파산 및 면책 동시신청을 접수하여 심리가 진행 중입니다.\n2. 파산선고 전 채권자들의 무차별적인 강제집행 및 채권추심으로 인하여 신청인의 최소한의 생계유지가 불가능하고 전체 파산채권자들 간의 공평한 배당 형평성이 심각하게 침해될 우려가 있습니다.\n3. 이에 채무자 회생 및 파산에 관한 법률 제348조, 제349조 등의 취지에 따라 파산선고 전 금지명령을 신청하오니 신속히 인용하여 주시기 바랍니다.',
@@ -1634,9 +1634,9 @@ export const ALL_LEGAL_DOC_REGISTRY: LegalDocItem[] = [
     isPendingUpload: false,
     hwpxFileName: '개인회생취하서.hwpx',
     downloadUrl: '/court-forms/hwpx/%EA%B0%9C%EC%9D%B8%ED%9A%8C%EC%83%9D%EC%B7%A8%ED%95%98%EC%84%9C.hwpx',
-    officialSourceNote: '31_A2822 소취하서 [민사]',
+    officialSourceNote: '31_A2822 소취하서 [민사] — 개인회생 전용 양식이 아님',
     priorityLevel: 'NORMAL',
-    description: '개시결정 전 신청을 자진 철회하는 취하서'
+    description: '개시결정 전 신청을 자진 철회하는 취하서. 이 파일은 민사 소취하서 양식이라 원고·피고를 신청인으로 고쳐 써야 해요(자동 채우기 대상 아님).'
   },
   {
     docCode: '121220',
@@ -1650,9 +1650,9 @@ export const ALL_LEGAL_DOC_REGISTRY: LegalDocItem[] = [
     isPendingUpload: false,
     hwpxFileName: '개인회생취하허가신청서.hwpx',
     downloadUrl: '/court-forms/hwpx/%EA%B0%9C%EC%9D%B8%ED%9A%8C%EC%83%9D%EC%B7%A8%ED%95%98%ED%97%88%EA%B0%80%EC%8B%A0%EC%B2%AD%EC%84%9C.hwpx',
-    officialSourceNote: '개인회생 취하허가 신청 양식',
+    officialSourceNote: '파일 내용은 민사 소취하서 양식 (개인회생 취하허가 전용 양식이 아님)',
     priorityLevel: 'NORMAL',
-    description: '개시결정 후 취하 시 법원의 허가를 구하는 신청서'
+    description: '개시결정 후 취하 시 법원의 허가를 구하는 신청서. 이 파일은 민사 소취하서 양식이라 제목·당사자·취지를 고쳐 써야 해요(자동 채우기 대상 아님).'
   },
   {
     docCode: '121230',
@@ -1666,9 +1666,9 @@ export const ALL_LEGAL_DOC_REGISTRY: LegalDocItem[] = [
     isPendingUpload: false,
     hwpxFileName: '개인회생절차폐지신청서.hwpx',
     downloadUrl: '/court-forms/hwpx/%EA%B0%9C%EC%9D%B8%ED%9A%8C%EC%83%9D%EC%A0%88%EC%B0%A8%ED%8F%90%EC%A7%80%EC%8B%A0%EC%B2%AD%EC%84%9C.hwpx',
-    officialSourceNote: '개인회생 절차폐지 신청 양식',
+    officialSourceNote: '파일 내용은 신청 취하서 양식 (절차폐지 신청 전용 양식이 아님)',
     priorityLevel: 'NORMAL',
-    description: '소득 상실 등으로 절차 유지가 불가하여 폐지를 구하는 신청서'
+    description: '소득 상실 등으로 절차 유지가 불가하여 폐지를 구하는 신청서. 이 파일은 "(파산·면책·개인회생…) 신청 전부를 취하합니다" 취하서 양식이라 폐지 신청 취지로 고쳐 써야 해요(자동 채우기 대상 아님).'
   },
   {
     docCode: '135035',
