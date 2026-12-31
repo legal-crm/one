@@ -1,5 +1,5 @@
 import { DELIVERY_UNIT_FEE_KRW, calcCourtFees } from '../../../services/court/courtFees';
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   X, FileText, Download, CheckCircle2, AlertCircle, 
   Archive, FileSpreadsheet, RefreshCw, Upload, Eye, 
@@ -30,6 +30,9 @@ import { convertDebtItemsToRepaymentCreditors } from '../../../services/repaymen
 import { matchCreditorPreset } from '../../../services/court/creditorAddressDirectory';
 import { bankruptcyCreditorsForCsv } from '../../../services/court/bankruptcyStatement';
 import HwpxBatchSection from './HwpxBatchSection';
+import { addCertificateFiles, certificateBundleFiles } from '../../../services/debt/certificateBundle';
+import { loadDebtCertificateFileRefs } from '../../../services/debt/debtLedgerService';
+import { loadCaseFilesByIds } from '../../../services/corrections/correctionService';
 
 interface BatchFilingPackagingModalProps {
   isOpen: boolean;
@@ -142,6 +145,24 @@ function BatchFilingPackagingModalInner({
       };
     });
   });
+
+  // 부채증명 장부에 붙인 증명서도 소명자료 칸에 넣는다 (사건 자료함 목록에는 없는 파일)
+  const [certFileError, setCertFileError] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const refs = await loadDebtCertificateFileRefs(clientRequest.id);
+      if (cancelled) return;
+      if (refs.ok === false) { setCertFileError(refs.message); return; }
+      const ids = Array.from(new Set(refs.data.flatMap(r => r.fileIds)));
+      const stored = await loadCaseFilesByIds(ids);
+      if (cancelled) return;
+      if (ids.length > 0 && stored.length === 0) { setCertFileError('장부에 붙인 부채증명서 파일을 불러오지 못했어요.'); return; }
+      setCertFileError(null);
+      setSlots(prev => addCertificateFiles(prev, certificateBundleFiles(refs.data, stored), isBankruptcy));
+    })();
+    return () => { cancelled = true; };
+  }, [clientRequest.id, isBankruptcy]);
 
   const [isProcessing, setIsProcessing] = useState(false);
   const [processLabel, setProcessLabel] = useState('');
@@ -476,6 +497,12 @@ function BatchFilingPackagingModalInner({
             <span className="font-mono font-bold text-slate-900">{readyCount}/{totalSlots} ({progressPct}%)</span>
           </div>
         </div>
+
+        {certFileError && (
+          <p role="alert" className="px-6 py-2 bg-rose-50 border-b border-rose-200 text-xs font-bold text-rose-800">
+            {certFileError} 묶음에 부채증명서가 빠질 수 있어요. 이 창을 닫았다가 다시 열어 주세요.
+          </p>
+        )}
 
         {/* 회생위원 전자기록 뷰어 맞춤 제출 가이드 배너 */}
         <div className="bg-gradient-to-r from-blue-50 via-indigo-50/70 to-slate-50 px-6 py-3 border-b border-indigo-100 flex items-start gap-3 text-xs">

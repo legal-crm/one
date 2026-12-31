@@ -61,6 +61,14 @@ export async function loadDebtLedger(officeId: string, caseKey: string): Promise
   return { ok: true, data: (data || []).map(mapCert) };
 }
 
+/** 접수 묶음용: 이 사건 장부 줄과 붙인 파일 ID (사무소 범위는 RLS가 정한다) */
+export async function loadDebtCertificateFileRefs(caseKey: string): Promise<R<Array<{ seq: number; creditorName: string; fileIds: string[] }>>> {
+  if (!isSupabaseConfigured || !caseKey) return { ok: true, data: [] };
+  const { data, error } = await supabase.from('debt_certificates').select('seq, creditor_name, file_ids').eq('case_key', caseKey);
+  if (error) return { ok: false, message: msg(error, '부채증명서 파일 목록을 불러오지 못했어요.') };
+  return { ok: true, data: (data || []).map((r: any) => ({ seq: r.seq, creditorName: r.creditor_name, fileIds: r.file_ids || [] })) };
+}
+
 export interface NewCertInput { creditorName: string; seq: number; source?: CertSource; method?: CertMethod; claimedPrincipal?: number; category?: CertCategory; status?: CertStatus; branch?: string }
 
 export async function addDebtCertificates(officeId: string, caseKey: string, rows: NewCertInput[]): Promise<R<DebtCertificate[]>> {

@@ -49,7 +49,8 @@ import {
 import CourtFilingInputSidebar, { type CourtFilingInputSidebarHandle } from './CourtFilingInputSidebar';
 import { useCourtEditorHotkeys } from './useCourtEditorHotkeys';
 import { exportCourtPagesToPdf } from '../../../services/documents/courtPdfExportService';
-import { exportCourtFilingCompleteBundle } from '../../../services/documents/courtFilingBundleService';
+import BatchFilingPackagingModal from '../filing/BatchFilingPackagingModal';
+import { isBankruptcyCaseType } from '../../../services/cases/caseTypeOf';
 import { downloadFilledHwpx, HWPX_TEMPLATE_CATALOG } from '../../../services/court/hwpxTemplateEngine';
 import { mapMasterDataToHwpxFields, type CourtFormType } from '../../../services/court/hwpxFieldMapper';
 
@@ -182,7 +183,6 @@ function CourtDocSuiteViewerModalInner({
   const selectedFont = 'font-serif';
   const [fontSize, setFontSize] = useState<string>('text-[12px]');
   const [zoomLevel, setZoomLevel] = useState<number>(95);
-  const [isBundling, setIsBundling] = useState<boolean>(false);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState<boolean>(false);
   const printAreaRef = useRef<HTMLDivElement | null>(null);
   const sidebarRef = useRef<CourtFilingInputSidebarHandle | null>(null);
@@ -396,37 +396,8 @@ function CourtDocSuiteViewerModalInner({
     await downloadFilledHwpx(template.templatePath, fieldData, fileName);
   };
 
-  // 첨부 직결 번들 머징 핸들러
-  const handleGenerateBundle = async () => {
-    try {
-      setIsBundling(true);
-      toast.info('고객 제출 증빙(부채증명서, 주민등초본, 과세증명 등)과 13종 본안 서식을 법원 공식 순서로 결합 중입니다...');
-      const mergedPdfBytes = await exportCourtFilingCompleteBundle(masterData, crmExt);
-      // 결합할 첨부 서류가 없으면 빈 PDF 가 만들어지므로 다운로드하지 않는다
-      const { PDFDocument } = await import('pdf-lib');
-      const pageCount = (await PDFDocument.load(mergedPdfBytes)).getPageCount();
-      if (pageCount === 0) {
-        toast.info('결합할 첨부 서류가 아직 없습니다. 서식은 [인쇄 미리보기]에서 PDF로 저장할 수 있습니다.', { duration: 6000 });
-        return;
-      }
-      
-      const blob = new Blob([mergedPdfBytes], { type: 'application/pdf' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `[전자소송완성본]_${masterData.debtor.name}_개인회생_첨부직결_${masterData.court.caseNumber}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      
-      toast.success(`묶음 PDF(${pageCount}쪽)를 다운로드했습니다.`);
-    } catch (err: any) {
-      toast.error(`번들 생성 중 오류 발생: ${err.message || '파일 처리 실패'}`);
-    } finally {
-      setIsBundling(false);
-    }
-  };
+  // 첨부 서류·부채증명서를 접수 순서로 묶는 것은 패키징 창이 맡는다
+  const [showFiling, setShowFiling] = useState(false);
 
   return (
     <ModalPortal>
@@ -718,13 +689,12 @@ function CourtDocSuiteViewerModalInner({
           </button>
 
           <button
-            onClick={handleGenerateBundle}
-            disabled={isBundling}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 rounded-lg text-xs font-bold text-white shadow-sm transition"
-            title="고객이 보낸 부채증명서, 등초본, 과세증명을 법원 공식 순서로 결합한 전자소송 묶음 PDF로 출력"
+            onClick={() => setShowFiling(true)}
+            className="flex items-center gap-1.5 px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 rounded-lg text-xs font-bold text-white shadow-sm transition whitespace-nowrap"
+            title="첨부 서류와 부채증명서를 접수 순서로 묶는 창 열기"
           >
             <FolderArchive className="w-3.5 h-3.5" />
-            <span>{isBundling ? '번들 병합 중...' : '전자소송 묶음 PDF'}</span>
+            <span>전자소송 묶음 PDF</span>
           </button>
 
           <button
@@ -953,6 +923,15 @@ function CourtDocSuiteViewerModalInner({
         )}
       </div>
     </div>
+    {showFiling && (
+      <BatchFilingPackagingModal
+        isOpen
+        onClose={() => setShowFiling(false)}
+        clientRequest={clientRequest}
+        crmExt={crmExt || ({} as CrmClientExtension)}
+        isBankruptcy={isBankruptcyCaseType(crmExt, clientRequest)}
+      />
+    )}
   </ModalPortal>
   );
 }
