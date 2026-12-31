@@ -75,7 +75,8 @@ function CourtPetitionEditModalInner({
       courtName,
       clientName,
       rrnFront: p?.rrnFront || (clientRequest as any).rrnFront || '',
-      rrnBack: p?.rrnBack || (clientRequest as any).rrnBack || '',
+      // 뒷자리는 새로 받지 않는다. 예전에 저장된 값은 건드리지 않는다
+      rrnBack: p?.rrnBack || '',
       phone: clientPhone,
       tel: p?.tel || '',
       residentAddress,
@@ -238,26 +239,17 @@ function CourtPetitionEditModalInner({
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-700 font-bold mb-1">주민등록번호 *</label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      maxLength={6}
-                      value={formData.rrnFront || ''}
-                      onChange={(e) => handleChange('rrnFront', e.target.value)}
-                      placeholder="앞 6자리"
-                      className="w-1/2 px-3 py-2 border border-slate-300 rounded-xl font-mono text-slate-900 focus:border-blue-500 focus:outline-hidden"
-                    />
-                    <span className="text-slate-400 font-bold">-</span>
-                    <input
-                      type="text"
-                      maxLength={7}
-                      value={formData.rrnBack || ''}
-                      onChange={(e) => handleChange('rrnBack', e.target.value)}
-                      placeholder="뒤 7자리"
-                      className="w-1/2 px-3 py-2 border border-slate-300 rounded-xl font-mono text-slate-900 focus:border-blue-500 focus:outline-hidden"
-                    />
-                  </div>
+                  <label className="block text-slate-700 font-bold mb-1">주민등록번호 앞 6자리</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={formData.rrnFront || ''}
+                    onChange={(e) => handleChange('rrnFront', e.target.value)}
+                    placeholder="앞 6자리"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono text-slate-900 focus:border-blue-500 focus:outline-hidden"
+                  />
+                  <p className="mt-1 text-xs text-slate-500">뒷자리는 저장하지 않아요. 서식을 출력할 때 넣어 주세요.</p>
                 </div>
               </div>
 

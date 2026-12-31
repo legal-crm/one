@@ -1,7 +1,7 @@
 
 import type { CourtFilingMasterData } from '../../../../services/documents/courtFilingEngine';
 import { creditorAnnexNumbers } from '../../../../services/documents/courtFilingEngine';
-import { annexRows, uniqueCreditorCount } from '../../../../services/documents/creditorAnnex';
+import { annexRows, securedSummary, uniqueCreditorCount } from '../../../../services/documents/creditorAnnex';
 import CreditorAnnexPages from './CreditorAnnexPages';
 import { basisWithDate, dotDate, headerBaseDate } from '../../../../services/debt/debtLedgerRules';
 import { F } from './CourtField';
@@ -105,8 +105,8 @@ export const CreditorListFormD5106: React.FC<CourtFormProps> = ({ data, isEditab
 
       {/* Pages 2+: 채권자별 상세 */}
       {creditors.map((creditor: any, index: number) => (
-        <div key={creditor.id || index} className="court-page bg-white pt-[170px] pb-[113px] px-[76px] w-[210mm] min-w-[210mm] max-w-[210mm] min-h-[297mm] mx-auto text-black font-serif text-[16px] leading-[2.0] box-border shadow-lg print:shadow-none print:border-none" style={{ pageBreakAfter: 'always' }}>
-          <h2 className="text-center text-[18px] font-bold mb-4">개인회생채권자목록 (상세)</h2>
+        <div key={creditor.id || index} className="court-page court-flow bg-white pt-[170px] pb-[113px] px-[76px] w-[210mm] min-w-[210mm] max-w-[210mm] min-h-[297mm] mx-auto text-black font-serif text-[16px] leading-[2.0] box-border shadow-lg print:shadow-none print:border-none" style={{ pageBreakAfter: 'always' }}>
+          {index === 0 && <h2 className="text-center text-[18px] font-bold mb-4">개인회생채권자목록 (상세)</h2>}
           <table className="w-full border-collapse border border-black text-[14px]">
             <tbody>
               {/* 채권번호 / 채권자 */}
@@ -121,7 +121,7 @@ export const CreditorListFormD5106: React.FC<CourtFormProps> = ({ data, isEditab
               <tr>
                 <td className="border border-black p-2 font-semibold text-center">채권의 원인</td>
                 <td className="border border-black p-2 text-left" colSpan={2}>
-                  {creditor.borrowedDate || ''}{creditor.borrowedDate ? ' ' : ''}{creditor.debtCauseDetail || creditor.debtType || ''}
+                  {creditor.borrowedDate || ''}{creditor.borrowedDate ? ' ' : ''}{creditor.claimCause || creditor.debtCauseDetail || creditor.debtType || ''}
                 </td>
               </tr>
               {/* 주소 / 연락처 */}
@@ -129,7 +129,7 @@ export const CreditorListFormD5106: React.FC<CourtFormProps> = ({ data, isEditab
                 <td className="border border-black p-2 font-semibold text-center" colSpan={2}>주소 및 전화번호</td>
                 <td className="border border-black p-2 text-left" colSpan={3}>
                   <div>(주소) {creditor.address || creditor.creditorAddress || ''}</div>
-                  <div>(전화) {creditor.creditorPhone || ''}{creditor.fax ? ` (팩스) ${creditor.fax}` : ''}</div>
+                  <div>(전화) {creditor.phone || creditor.creditorPhone || ''}{creditor.fax ? ` (팩스) ${creditor.fax}` : ''}</div>
                 </td>
               </tr>
               {/* 채권의 내용 */}
@@ -165,7 +165,7 @@ export const CreditorListFormD5106: React.FC<CourtFormProps> = ({ data, isEditab
               <tr>
                 <td className="border border-black p-2 font-semibold text-center" colSpan={2}>담보내용</td>
                 <td className="border border-black p-2 text-left" colSpan={3}>
-                  {creditor.isSecured ? (creditor.securedCollateralType || '담보 있음') : '없음'}
+                  {securedSummary(creditor)}
                 </td>
               </tr>
               {/* 특이사항 */}

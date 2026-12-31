@@ -1,4 +1,3 @@
-import { DELIVERY_UNIT_FEE_KRW } from '../../../../services/court/courtFees';
 import type { CourtFilingMasterData } from '../../../../services/documents/courtFilingEngine';
 import { F } from './CourtField';
 
@@ -17,26 +16,20 @@ interface CourtFormProps {
  */
 export const PetitionCoverPage: React.FC<CourtFormProps> = ({ data, isEditable }) => {
   const { debtor, court, lawyer, creditors } = data;
-  const creditorCount = creditors?.length || 10;
-  
-  // 인지: 기본 30,000원 + 금지명령 2,000원 = 32,000원
-  const stampFee = data.fees?.totalStamp || 32000;
-  // 송달료: 10회분 + (1회분 × 채권자수 × 8회)
-  const serviceFeePer = DELIVERY_UNIT_FEE_KRW;
-  const serviceFeeRounds = 8;
-  const serviceFeeBase = 10 * DELIVERY_UNIT_FEE_KRW;
-  const serviceFeeTotal = serviceFeeBase + (serviceFeePer * creditorCount * serviceFeeRounds);
+  // 인지대·송달료는 서식 데이터(공용 산식 courtFees) 그대로. 채권자가 없으면 비운다 (이전: 채권자 10명으로 지어 계산)
+  const hasCreditors = (creditors?.length || 0) > 0;
+  const stampLabel = `${data.stayCases?.length ? '금지·중지명령' : '금지명령'} 포함, 전자소송 10% 감액`;
 
   // 변호사명 중복 방지 (예: '김우진 변호사' -> '김우진')
   const rawLawyerName = lawyer?.lawyerName || '';
   const cleanLawyerName = rawLawyerName.replace(/변호사/g, '').trim();
 
   // 서울회생법원 실무준칙 표지 양식 여부
-  const isSeoulCourt = (court?.courtName || '서울회생법원').includes('서울');
+  const isSeoulCourt = (court?.courtName || '').includes('서울');
 
   return (
     <div 
-      className="court-page bg-white w-[210mm] min-w-[210mm] max-w-[210mm] min-h-[297mm] h-[297mm] mx-auto text-black font-serif px-[22mm] pt-[26mm] pb-[22mm] flex flex-col justify-between box-border shadow-lg print:shadow-none print:border-none print:m-0 print:p-[22mm] select-text"
+      className="court-page court-cover bg-white w-[210mm] min-w-[210mm] max-w-[210mm] min-h-[297mm] h-[297mm] mx-auto text-black font-serif px-[22mm] pt-[26mm] pb-[22mm] flex flex-col justify-between box-border shadow-lg print:shadow-none print:border-none print:m-0 print:p-[22mm] select-text"
       style={{ 
         pageBreakAfter: 'always',
         fontFamily: "'Batang', 'BatangChe', '바탕', '바탕체', 'KoPub Batang', 'Noto Serif KR', 'AppleMyungjo', serif" 
@@ -70,18 +63,11 @@ export const PetitionCoverPage: React.FC<CourtFormProps> = ({ data, isEditable }
         <div className="mb-10 space-y-3 text-[14px] leading-relaxed">
           <div className="flex items-baseline">
             <span className="w-[72px] shrink-0 font-normal">인 &nbsp; 지</span>
-            <span>{stampFee.toLocaleString('ko-KR')}원 (금지명령 포함)</span>
+            <span>{hasCreditors ? `${data.fees.totalStamp.toLocaleString('ko-KR')}원 (${stampLabel})` : ''}</span>
           </div>
           <div className="flex items-baseline">
             <span className="w-[72px] shrink-0 font-normal">송달료</span>
-            <span>
-              {serviceFeeTotal.toLocaleString('ko-KR')}원
-              {' {'}
-              {serviceFeeBase.toLocaleString('ko-KR')}
-              {' + ('}
-              {serviceFeePer.toLocaleString('ko-KR')}
-              {'원 X [ '}{creditorCount}{' ] X '}{serviceFeeRounds}{'회)}'}
-            </span>
+            <span>{hasCreditors ? `${data.fees.totalServiceFee.toLocaleString('ko-KR')}원 ${data.fees.formulaText}` : ''}</span>
           </div>
         </div>
 
@@ -163,7 +149,7 @@ export const PetitionCoverPage: React.FC<CourtFormProps> = ({ data, isEditable }
 
       {/* ── 하단 관할 법원명 귀중 (중앙 정렬) ── */}
       <div className="text-center text-[22px] font-bold tracking-[0.2em] pb-1">
-        {court?.courtName || '서울회생법원'} &nbsp;귀중
+        {court?.courtName || '        법원'} &nbsp;귀중
       </div>
     </div>
   );

@@ -165,6 +165,8 @@ function BatchFilingPackagingModalInner({
   }, [clientRequest.id, isBankruptcy]);
 
   const [isProcessing, setIsProcessing] = useState(false);
+  // 주민등록번호는 출력할 때만 입력하고 저장하지 않는다 (묶음 PDF · HWPX 공용)
+  const [rrn, setRrn] = useState('');
   const [processLabel, setProcessLabel] = useState('');
   const [viewMode, setViewMode] = useState<'COURT_VIEWER' | 'SLOTS_14' | 'BUNDLES_7'>('COURT_VIEWER');
   const [selectedViewerIdx, setSelectedViewerIdx] = useState<number>(0);
@@ -272,9 +274,14 @@ function BatchFilingPackagingModalInner({
     return dialog.confirm({ title: `추정 채권 ${n}곳`, message: `부채증명서로 확인하지 않은 채권자가 ${n}곳 있어요. 금액이 실제와 다를 수 있어요. 그래도 만들까요?`, confirmText: '확인하고 만들기' });
   };
 
+  // 서식 PDF 에는 주민등록번호를 저장 자료에서 가져오지 않는다. 비어 있으면 만들기 전에 알린다 (회생 서식)
+  const confirmRrn = async (): Promise<boolean> => {
+    if (isBankruptcy || rrn.replace(/\D/g, '').length === 13) return true;
+    return dialog.confirm({ title: '주민등록번호가 비어 있어요', message: '개시신청서·금지명령·위임장의 주민등록번호 칸이 빈 채로 만들어져요. 아래 HWPX 묶음의 주민등록번호 칸에 13자리를 넣으면 함께 들어가요. 그래도 만들까요?', confirmText: '빈칸으로 만들기' });
+  };
   // 0. 대한민국 법원 전자소송 표준 ZIP 패키지 다운로드 (회생위원 뷰어 1:1 최적화 - 추천)
   const handleDownloadCourtStandardZip = async () => {
-    if (!(await confirmEstimated())) return;
+    if (!(await confirmEstimated()) || !(await confirmRrn())) return;
     setIsProcessing(true);
     setProcessLabel('회생위원 전자기록 뷰어 1:1 표준 패키지(개별 PDF + 20MB 자동분할 + CSV) 생성 중...');
     try {
@@ -282,7 +289,8 @@ function BatchFilingPackagingModalInner({
         clientRequest,
         crmExt,
         creditors,
-        lawyerName: crmExt?.petitionInfo?.lawyerName || '',
+        lawyerName: crmExt?.petitionInfo?.lawyerName || getOfficeProfile('').lawyerName,
+        residentNumber: rrn,
         firmName: crmExt?.petitionInfo?.firmName || getOfficeProfile().firmName,
         courtName,
       };
@@ -296,6 +304,8 @@ function BatchFilingPackagingModalInner({
 
       const filename = `[대법원전자소송표준]_${caseTypeTitle}_${clientName}_뷰어목차최적화.zip`;
       CourtBatchFilingService.downloadZip(result.zipBlob, filename);
+      const notBuilt = isBankruptcy ? [] : result.manifest.filter(m => (m.category === 'CORE_FORM' || m.category === 'POWER_OF_ATTORNEY') && m.fileName.endsWith('_비어있음_안내.txt'));
+      if (notBuilt.length) toast.warning(`서식 ${notBuilt.length}개를 PDF로 만들지 못해 빈 안내 파일을 넣었어요: ${notBuilt.slice(0, 3).map(m => m.title).join(' / ')}`);
 
       if (result.hasSplitFiles) {
         toast.success('전자소송 묶음 ZIP을 내려받았어요. 20MB가 넘는 서류는 _part1·_part2로 나눴어요.');
@@ -313,7 +323,7 @@ function BatchFilingPackagingModalInner({
 
   // 1. 단일 PDF 일괄 결합 다운로드 (사무실 보관용)
   const handleDownloadMergedPdf = async () => {
-    if (!(await confirmEstimated())) return;
+    if (!(await confirmEstimated()) || !(await confirmRrn())) return;
     setIsProcessing(true);
     setProcessLabel('사무실 보관용 14단계 단일 PDF 결합 중...');
     try {
@@ -322,7 +332,8 @@ function BatchFilingPackagingModalInner({
         clientRequest,
         crmExt,
         creditors,
-        lawyerName: crmExt?.petitionInfo?.lawyerName || '',
+        lawyerName: crmExt?.petitionInfo?.lawyerName || getOfficeProfile('').lawyerName,
+        residentNumber: rrn,
         firmName: crmExt?.petitionInfo?.firmName || getOfficeProfile().firmName,
         courtName,
       };
@@ -616,7 +627,7 @@ function BatchFilingPackagingModalInner({
 
         {/* 법원 원본 양식 HWPX 묶음 (H-4) — 회생: 신청 서류 + 부속·면책 / 파산: 파산 및 면책 신청서 */}
         <div className="px-6 py-3 border-b border-slate-200 bg-slate-50">
-          <HwpxBatchSection key={isBankruptcy ? 'bk' : 'rehab'} kind={isBankruptcy ? 'bankruptcy' : 'rehab'} clientRequest={clientRequest} crmExt={crmExt} lawyerName={getOfficeProfile('').lawyerName} />
+          <HwpxBatchSection key={isBankruptcy ? 'bk' : 'rehab'} kind={isBankruptcy ? 'bankruptcy' : 'rehab'} clientRequest={clientRequest} crmExt={crmExt} lawyerName={getOfficeProfile('').lawyerName} rrn={rrn} onRrnChange={setRrn} />
         </div>
 
         {isProcessing && (

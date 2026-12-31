@@ -8,9 +8,11 @@ import type { ConsultRequest, CrmClientExtension, FinancialProfile } from '../..
 import type { RepaymentCreditor } from '../repayment/repaymentTypes';
 import { normalizeAnnexType } from '../repayment/repaymentTypes';
 import { MEDIAN_INCOME_100_2026, MIN_LIVING_EXPENSE_60_2026 } from '../repayment/repaymentConstants2026';
-import { DELIVERY_UNIT_FEE_KRW } from '../court/courtFees';
+import { calcCourtFees, DELIVERY_UNIT_FEE_KRW, INJUNCTION_STAMP_FEE_KRW, ELECTRONIC_STAMP_DISCOUNT } from '../court/courtFees';
 import { getOfficeProfile } from '../lawyer/officeProfile';
 import { applyDocRules, deriveDocFacts } from './docRules';
+import { assetsFromPropertyList, debtorFromCase, lawyerFromCase, statementFromCase } from './courtFilingSources';
+export { fullCaseNo } from '../court/caseNo';
 
 // 법원 송달료 1회분 — 퀵독·전자계약과 같은 단일 상수 사용 (이전: 5,500원으로 불일치)
 export const COURT_SERVICE_FEE_UNIT = DELIVERY_UNIT_FEE_KRW;
@@ -300,6 +302,12 @@ export interface CourtFilingMasterData {
     leaseDeposit: { address: string; deposit: number; monthlyRent: number; exemptDeposit: number; netValue: number };
     realEstate: { address: string; area: string; marketValue: number; mortgage: number; netValue: number };
     severancePay: { company: string; amount: number; exemptAmount: number; netValue: number };
+    /** 사업용 설비·대여금·매출금 (청산가치 반영액) */
+    business: { kind: 'equipment' | 'loan_receivable' | 'sales_receivable'; name: string; amount: number }[];
+    /** 주식·가상자산 등 기타 금융자산 */
+    others: { label: string; amount: number }[];
+    /** 제383조 제2항 면제재산 신청액 */
+    otherExempt: number;
   };
 
   // 7. 중지명령 사건 목록 (N건)
@@ -324,6 +332,10 @@ export interface CourtFilingMasterData {
     hasLitigationOrSeizure: boolean;
     debtCauses: string[];
     detailedReasonEssay: string;
+    /** 과거 경력 (최근부터) */
+    jobs?: { period: string; company: string; position: string }[];
+    /** 현재 주거의 보증금·월세·소유자 */
+    residence?: { deposit: number; monthlyRent: number; ownerName: string; ownerRelation: string };
   };
 
   // 10. 법원별 자료제출목록
@@ -496,20 +508,22 @@ export function recalculateMasterData(prev: CourtFilingMasterData): CourtFilingM
   const creditorCount = Math.max(1, prev.creditors.length);
   const stayCaseCount = prev.stayCases.length;
 
-  // 1. 비용 재계산
-  const mainStamp = 30000;
-  const prohibitionStamp = 2000;
-  const stayStamp = 2000 * stayCaseCount;
-  const totalStamp = mainStamp + prohibitionStamp + stayStamp;
+  // 1. 비용 — 퀵툴·전자계약·묶음 PDF와 같은 공용 산식 (이전: 작성기만 감액 없이 따로 계산해 금액이 달랐다)
+  const fee = calcCourtFees({ caseType: 'rehab', creditorCount, withProhibition: true, withStay: stayCaseCount > 0, electronic: true });
+  const discounted = (won: number) => Math.floor(won * (1 - ELECTRONIC_STAMP_DISCOUNT));
+  const prohibitionStamp = discounted(INJUNCTION_STAMP_FEE_KRW);
+  const stayStamp = stayCaseCount > 0 ? discounted(INJUNCTION_STAMP_FEE_KRW) : 0;
+  const totalStamp = fee.stampFee;
+  const mainStamp = totalStamp - prohibitionStamp - stayStamp;
 
-  const mainServiceFee = (10 * COURT_SERVICE_FEE_UNIT) + (creditorCount * 8 * COURT_SERVICE_FEE_UNIT);
+  const mainServiceFee = (10 + creditorCount * 8) * COURT_SERVICE_FEE_UNIT;
   const prohibitionServiceFee = creditorCount * 2 * COURT_SERVICE_FEE_UNIT;
-  const stayServiceFee = stayCaseCount * 2 * COURT_SERVICE_FEE_UNIT;
-  const totalServiceFee = mainServiceFee + prohibitionServiceFee + stayServiceFee;
+  const stayServiceFee = stayCaseCount > 0 ? creditorCount * 2 * COURT_SERVICE_FEE_UNIT : 0;
+  const totalServiceFee = fee.deliveryFee;
   const trusteeFee = 150000;
   const totalCost = totalStamp + totalServiceFee + trusteeFee;
 
-  const formulaText = `{55,000 + (5,500원 X [ ${creditorCount} ] X 8회)}`;
+  const formulaText = `{${COURT_SERVICE_FEE_UNIT.toLocaleString('ko-KR')}원 × (10회 + 채권자 ${creditorCount}명 × 8회 + 금지명령 ${creditorCount}명 × 2회${stayCaseCount > 0 ? ` + 중지명령 ${creditorCount}명 × 2회` : ''})}`;
 
   // 2. 가용소득 및 변제액
   // 변제계획안이 있으면 그 값(엔진: 현재가치·우선권 2단계·유보 반영)을 그대로 쓴다 (H-10).
@@ -523,7 +537,9 @@ export function recalculateMasterData(prev: CourtFilingMasterData): CourtFilingM
 
   const creditorDebt = prev.creditors.reduce((sum, c) => sum + creditorTotal(c), 0);
   const totalDebtAmount = creditorDebt || 1;
-  const repaymentRatio = Math.round((totalRepaymentAmount / totalDebtAmount) * 100);
+  // 변제율은 원금 대비(법원 서식 '원금의 ( )% 상당액'). 변제계획이 있으면 엔진 값 (이전: 원금+이자로 나눠 낮게 나왔다)
+  const principalSum = prev.creditors.reduce((sum, c) => sum + creditorPrincipal(c), 0);
+  const repaymentRatio = rs.fromPlan && rs.repaymentRatio ? rs.repaymentRatio : Math.round((totalRepaymentAmount / (principalSum || 1)) * 100);
 
   // 3. 제614조 제2항 제3호 인가요건 검증
   let statutoryMinimumAmount = 0;
@@ -586,10 +602,12 @@ export function buildCourtFilingMasterData(
 
   const debtorName = request.clientName || '신청인';
   // 미입력 항목은 빈 값으로 둔다 (이전: 가짜 주민번호·주소·전화번호로 채움)
-  const residentNumber = ''; // CRM에 주민번호 저장 필드 없음 — 서식에서 직접 입력
+  const residentNumber = ''; // 주민번호는 저장하지 않는다 — 출력할 때 직접 입력
   const address = crmExt?.courtStatement?.applicantAddress || '';
   const phone = request.phone && !request.phone.includes('*') ? request.phone : '';
   const office = getOfficeProfile(activeLawyerName);
+  const petition: any = crmExt?.petitionInfo;
+  const incomeSheet: any = (crmExt as any)?.incomeExpenseD5103;
 
   // 관할 법원은 기록된 값만 (이전: 없으면 '서울회생법원'을 넣어 다른 법원 사건 서식에 잘못 들어갔다). 비면 출력 전 검사가 막는다
   const courtName = courtInfo?.courtName || request.court || '';
@@ -636,7 +654,7 @@ export function buildCourtFilingMasterData(
         repaymentMonths: plan.months,
         totalRepaymentAmount: plan.totalRepaymentAmount || 0,
         liquidationValue: plan.totalLiquidationValue || 0,
-        repaymentRatio: Math.round(plan.totalRepaymentRate || 0),
+        repaymentRatio: plan.totalRepaymentRate || 0,
         repaymentType: plan.interestRepaymentMode && plan.interestRepaymentMode !== 'principal_only' ? '원리금변제' : '원금변제',
         isExternalTrustee: plan.incomeExpense.trusteeType ? plan.incomeExpense.trusteeType === 'EXTERNAL' : true,
         hasGarnishment: stayCases.length > 0,
@@ -671,7 +689,8 @@ export function buildCourtFilingMasterData(
       workplacePhone: '',
       workplaceCeo: '',
       jobTitle: '',
-      tenureYearsMonths: ''
+      tenureYearsMonths: '',
+      ...debtorFromCase(petition, incomeSheet, courtInfo)
     },
     lawyer: {
       firmName: office.firmName,
@@ -679,11 +698,12 @@ export function buildCourtFilingMasterData(
       address: office.address,
       phone: office.phone,
       fax: office.fax,
-      email: office.email
+      email: office.email,
+      ...lawyerFromCase(petition)
     },
     court: {
       courtName,
-      caseYear: `${today.getFullYear()}`,
+      caseYear: caseNumber.match(/^\s*(\d{4})/)?.[1] || `${today.getFullYear()}`,
       caseType: '개회',
       caseNumber,
       applicationDate: applicationDateStr,
@@ -737,18 +757,8 @@ export function buildCourtFilingMasterData(
     disputedCreditors: creditors.filter(isDisputedCreditor),
     assignmentCreditors: creditors.filter(isAssignmentCreditor),
     guarantyCreditors: creditors.filter(isGuarantyCreditor),
-    // 재산은 재산목록(D5102) 입력 전에는 0원·빈 항목 (이전: 아반떼 차량·삼성생명 보험·임차보증금·퇴직금 등 가공 재산)
-    assets: {
-      cash: 0,
-      bankAccounts: [],
-      bankDeduction: 0,
-      insurance: [],
-      insuranceDeduction: 0,
-      vehicle: { modelYear: '', estimatedValue: 0, securedLoan: 0, netValue: 0 },
-      leaseDeposit: { address: '', deposit: 0, monthlyRent: 0, exemptDeposit: 0, netValue: 0 },
-      realEstate: { address: '', area: '', marketValue: 0, mortgage: 0, netValue: 0 },
-      severancePay: { company: '', amount: 0, exemptAmount: 0, netValue: 0 }
-    },
+    // 재산목록(D5102) 저장 자료. 없으면 0원·빈 항목 (이전: 아반떼 차량·삼성생명 보험·임차보증금·퇴직금 등 가공 재산)
+    assets: assetsFromPropertyList((crmExt as any)?.propertyListD5102, crmExt?.courtStatement?.residence),
     stayCases,
     monthlyLedger,
     ledgerTotals: {
@@ -758,16 +768,7 @@ export function buildCourtFilingMasterData(
       monthlyAverageIncome
     },
     // 진술서는 의뢰인·변호사가 작성한 내용만 (이전: 학력·주거·채무경위 문장을 가공해 채움)
-    statement: {
-      education: '',
-      maritalHistory: '',
-      housingType: '' as any,
-      housingDetail: '',
-      housingStartDate: '',
-      hasLitigationOrSeizure: stayCases.length > 0,
-      debtCauses: [],
-      detailedReasonEssay: ''
-    },
+    statement: statementFromCase(crmExt?.courtStatement, repaymentPlan?.debtGrowthReasons, stayCases.length > 0),
     evidenceList: applyChecklistToEvidence(getEvidenceListForJurisdiction(courtJurisdiction), request, crmExt)
   };
 

@@ -5,6 +5,7 @@
 //  * 주민등록번호는 사건 데이터에 없다(L8). 출력할 때 받은 값만 넣는다
 //  * 값을 모르는 칸은 비워 둔다(지어낸 값 없음). 한글에서 열어 나머지 칸을 확인·보완한다
 // ============================================================
+import { fullCaseNo } from './caseNo';
 import type { CourtFilingMasterData } from '../documents/courtFilingEngine';
 import { creditorAnnexNumbers } from '../documents/courtFilingEngine';
 import { basisWithDate, dotDate, headerBaseDate } from '../debt/debtLedgerRules';
@@ -59,10 +60,7 @@ const ymdDots = (s?: string) => {
   const m = s.match(/^(\d{4})[-.]\s*(\d{1,2})[-.]\s*(\d{1,2})/);
   return m ? `${m[1]}. ${Number(m[2])}. ${Number(m[3])}.` : s;
 };
-const caseNo = (d: CourtFilingMasterData) => {
-  const c = d.court;
-  return c.caseNumber ? `${c.caseYear || ''}${c.caseType || '개회'}${c.caseNumber}` : '';
-};
+const caseNo = (d: CourtFilingMasterData) => fullCaseNo(d.court);
 /** '20    개회        개인회생' 같은 사건 줄: 번호가 없으면 원래 빈칸을 둔다 */
 const caseLine = (d: CourtFilingMasterData, orig: string, prefix: string) => {
   const n = caseNo(d);
@@ -122,16 +120,32 @@ function d5100(d: CourtFilingMasterData, rrn: string): HwpxEdit[] {
   const r = d.repaymentSummary;
   const salary = d.debtor.employmentType !== '영업소득자';
   const day = d.court.firstRepaymentDate?.match(/(\d{1,2})\.?\s*$/)?.[1];
+  // 주소 칸에는 '우편번호:' 글이 있다. 지우지 않고 그 앞에 주소를 적는다
+  const withZip = (row: number, address: string, table = 0, label = ''): HwpxEdit[] =>
+    address ? [{ kind: 'cell', table, row, col: 2, text: `${address}      우편번호:`, label }] : [];
+  const months = r.repaymentMonths || 0;
+  const bank = (d.debtor.refundBank || '').replace(/은행$/, '');
+  const blank = (anchor: string, offset: number, text: string, label: string): HwpxEdit[] =>
+    text ? [{ kind: 'blank', anchor, offset, text, label }] : [];
   return [
     { kind: 'cell', table: 0, row: 0, col: 2, text: d.debtor.name, label: '신청인 성명' },
     { kind: 'cell', table: 0, row: 0, col: 4, text: rrnFmt(rrn), label: '신청인 주민등록번호' },
-    { kind: 'cell', table: 0, row: 1, col: 2, text: d.debtor.residentAddress, label: '주민등록상 주소' },
-    { kind: 'cell', table: 0, row: 2, col: 2, text: d.debtor.currentAddress, label: '현주소' },
-    { kind: 'cell', table: 0, row: 3, col: 2, text: `${d.debtor.serviceRecipient ? `(송달영수인: ${d.debtor.serviceRecipient}) ` : ''}${d.debtor.serviceAddress || ''}`, label: '송달장소' },
+    ...withZip(1, d.debtor.residentAddress, 0, '주민등록상 주소'),
+    ...withZip(2, d.debtor.currentAddress, 0, '현주소'),
+    ...(d.debtor.serviceAddress
+      ? [{ kind: 'cell' as const, table: 0, row: 3, col: 2, text: `${d.debtor.serviceAddress}  (송달영수인: ${d.debtor.serviceRecipient || '        '})  우편번호:`, label: '송달장소' }]
+      : []),
+    // 밑줄 빈칸에 직접 넣는다 (이전: 글 뒤에 붙여 값이 밑줄 밖에 찍혔다)
+    ...blank('개월간 월 ', -1, months ? String(months) : '', '변제기간'),
+    ...blank('개월간 월 ', 1, months ? won(r.monthlyDisposableIncome) : '', '월 변제액'),
+    ...blank('을 제1회로 하여, 이후 매월 ', 1, day ? `${Number(day)}일` : '', '매월 변제일'),
+    ...blank('은행 ', -1, bank, '적립금 반환 은행'),
+    ...blank('은행 ', 1, d.debtor.refundAccount || '', '적립금 반환 계좌'),
+    ...blank('휴대전화번호', 1, d.debtor.phone ? `: ${d.debtor.phone}` : '', '문자알림 휴대전화'),
     { kind: 'cell', table: 0, row: 4, col: 2, text: d.debtor.homePhone || '', label: '집·직장 전화' },
     { kind: 'cell', table: 0, row: 4, col: 4, text: d.debtor.phone || '', label: '휴대전화' },
     { kind: 'cell', table: 1, row: 0, col: 2, text: [d.lawyer.firmName, d.lawyer.lawyerName ? `변호사 ${d.lawyer.lawyerName}` : ''].filter(Boolean).join(' '), label: '대리인 성명' },
-    { kind: 'cell', table: 1, row: 1, col: 2, text: d.lawyer.address || '', label: '대리인 사무실 주소' },
+    ...withZip(1, d.lawyer.address || '', 1, '대리인 사무실 주소'),
     { kind: 'cell', table: 1, row: 2, col: 2, text: d.lawyer.phone || '', label: '대리인 전화' },
     { kind: 'cell', table: 1, row: 3, col: 2, text: d.lawyer.email || '', label: '대리인 이메일' },
     { kind: 'cell', table: 1, row: 3, col: 4, text: d.lawyer.fax || '', label: '대리인 팩스' },
@@ -139,10 +153,8 @@ function d5100(d: CourtFilingMasterData, rrn: string): HwpxEdit[] {
       replace: `   ${salary ? '■' : '□'} 신청인은 정기적이고 확실한 수입을 얻을 것으로 예상되고, 또한 채무자 회생 및 파산에관한 법률 제595조에 해당하는 개시신청 기각사유는 없습니다(` },
     { kind: 'text', label: '영업소득자 표시', find: '   □ 신청인은 부동산임대소득․사업소득․농업소득․임업소득 그 밖에 이와 유사한 수입을 장래에 계속적으로 또는 반복하여 얻을 것으로 예상되고, 또한 채무자 회생 및 파산에 관한 법률 제595조에 해당하는 개시신청 기각사유는 없습니다(',
       replace: `   ${salary ? '□' : '■'} 신청인은 부동산임대소득․사업소득․농업소득․임업소득 그 밖에 이와 유사한 수입을 장래에 계속적으로 또는 반복하여 얻을 것으로 예상되고, 또한 채무자 회생 및 파산에 관한 법률 제595조에 해당하는 개시신청 기각사유는 없습니다(` },
-    { kind: 'text', label: '변제기간·월 변제액', find: '개월간 월 ', replace: r.repaymentMonths ? ` ${r.repaymentMonths}개월간 월 ${won(r.monthlyDisposableIncome)}` : '개월간 월 ' },
     { kind: 'text', label: '제1회 납입일', find: '    .   .  .', replace: d.court.firstRepaymentDate ? ymdDots(d.court.firstRepaymentDate) : '    .   .  .' },
-    { kind: 'text', label: '매월 변제일', find: '을 제1회로 하여, 이후 매월 ', replace: `을 제1회로 하여, 이후 매월 ${day ? `${Number(day)}일` : ''}` },
-    { kind: 'text', label: '적립금 반환 계좌', find: '은행 ', replace: d.debtor.refundBank || d.debtor.refundAccount ? `${(d.debtor.refundBank || '').replace(/은행$/, '')}은행 ${d.debtor.refundAccount || ''} ` : '은행 ' },
+    { kind: 'text', label: '문자알림 서명', find: '신청인  채무자                       (서명 또는 날인)', replace: `신청인  채무자   ${d.debtor.name}   (서명 또는 날인)` },
     { kind: 'text', label: '신청일', find: '20   .    .    .', replace: ymdDots(d.court.applicationDate) || '20   .    .    .' },
     { kind: 'text', label: '신청인 서명', find: '신청인              (서명 또는 날인)', replace: `신청인   ${d.debtor.name}   (서명 또는 날인)` },
     { kind: 'text', label: '관할 법원', find: '법원 귀중', replace: court(d) ? `${court(d)} 귀중` : '법원 귀중', occurrence: 0 },
@@ -160,11 +172,14 @@ function d5106(d: CourtFilingMasterData): HwpxEdit[] {
   const edits: HwpxEdit[] = [
     { kind: 'text', label: '산정기준일', find: '.   .  .', replace: base ? dotDate(base) : (ymdDots(d.court.applicationDate) || '.   .  .') },
     { kind: 'text', label: '목록 작성일', find: '   .   .   .', replace: ymdDots(d.court.applicationDate) || today() },
-    { kind: 'cell', table: 0, row: 0, col: 1, text: wonU(sumP + sumI), label: '채권현재액 총합계' },
+    // 날짜를 넣으면 줄이 넘어가 첫 채권자 표가 다음 쪽으로 밀린다 → 두 날짜 사이 빈칸을 줄인다
+    { kind: 'text', label: '날짜 줄 간격', find: ' '.repeat(34), replace: ' '.repeat(18) },
+    // 총합계·원금·이자 칸: 양식 글씨(11pt 빨강)면 금액이 두 줄로 꺾인다 → 같은 양식의 9pt 검정(10억 이상은 8pt)
+    { kind: 'cell', table: 0, row: 0, col: 1, text: wonU(sumP + sumI), label: '채권현재액 총합계', charPr: sumP + sumI >= 1_000_000_000 ? 47 : 44 },
     { kind: 'cell', table: 0, row: 0, col: 4, text: wonU(securedSum), label: '담보부 합계' },
     { kind: 'cell', table: 0, row: 0, col: 6, text: wonU(Math.max(0, sumP - securedSum)), label: '무담보 합계' },
-    { kind: 'cell', table: 0, row: 1, col: 1, text: wonU(sumP), label: '원금 합계' },
-    { kind: 'cell', table: 0, row: 2, col: 1, text: wonU(sumI), label: '이자 합계' },
+    { kind: 'cell', table: 0, row: 1, col: 1, text: wonU(sumP), label: '원금 합계', charPr: sumP >= 1_000_000_000 ? 47 : 44 },
+    { kind: 'cell', table: 0, row: 2, col: 1, text: wonU(sumI), label: '이자 합계', charPr: 44 },
   ];
   const extraTables = Math.max(0, Math.ceil((list.length - 10) / 6));
   if (extraTables) edits.push({ kind: 'cloneTable', table: 2, times: extraTables, label: '채권자 표 추가' });
@@ -173,20 +188,67 @@ function d5106(d: CourtFilingMasterData): HwpxEdit[] {
     const table = i < 4 ? 1 : 2 + Math.floor((i - 4) / 6);
     const b = i < 4 ? 4 + i * 4 : ((i - 4) % 6) * 4;
     const annex = creditorAnnexNumbers(c);
-    const addr = [`(주소) ${c.address || c.creditorAddress || ''}`, `(전화) ${c.creditorPhone || c.phone || ''}`, `(팩스) ${c.fax || ''}`].join(' ');
+    // 주소 칸은 두 문단: (주소) … / (전화) … (팩스) …
+    const addr = [null, ` ${c.address || c.creditorAddress || ''}`, `(전화) ${c.creditorPhone || c.phone || ''}`, '      ', `(팩스) ${c.fax || ''}`];
     edits.push(
       { kind: 'cell', table, row: b, col: 0, text: String(c.displayNumber || c.creditorNumber || i + 1), label: `채권자 ${i + 1} 번호` },
       { kind: 'cell', table, row: b, col: 1, text: c.name || '', label: `채권자 ${i + 1} 이름` },
       { kind: 'cell', table, row: b, col: 2, text: [c.borrowedDate ? ymdDots(c.borrowedDate) : '', c.claimCause || c.debtCauseDetail || c.debtType || ''].filter(Boolean).join(' '), label: `채권자 ${i + 1} 원인` },
-      { kind: 'cell', table, row: b, col: 4, text: addr, label: `채권자 ${i + 1} 주소` },
+      { kind: 'cellRuns', table, row: b, col: 4, runs: addr, label: `채권자 ${i + 1} 주소` },
       { kind: 'cell', table, row: b + 1, col: 2, text: c.claimContent || '', label: `채권자 ${i + 1} 내용` },
-      { kind: 'cell', table, row: b + 1, col: 5, text: annex.length ? `■ 부속서류 (${annex.join(', ')})` : '□ 부속서류 (1, 2, 3, 4)', label: `채권자 ${i + 1} 부속서류` },
+      // 부속서류 칸: ' □   ' · '부속서류' · ' ' · '(1, 2, 3, 4)' — 표시와 번호만 바꾼다
+      { kind: 'cellRuns', table, row: b + 1, col: 5, runs: annex.length ? [' ■   ', null, null, `(${annex.join(', ')})`] : [null], label: `채권자 ${i + 1} 부속서류` },
       { kind: 'cell', table, row: b + 2, col: 2, text: wonU(principal(c)), label: `채권자 ${i + 1} 원금` },
       { kind: 'cell', table, row: b + 2, col: 3, text: c.principalCalculationBasis || basisWithDate(c), label: `채권자 ${i + 1} 원금 근거` },
       { kind: 'cell', table, row: b + 3, col: 2, text: wonU(interest(c)), label: `채권자 ${i + 1} 이자` },
       { kind: 'cell', table, row: b + 3, col: 3, text: c.interestCalculationBasis || basisWithDate(c), label: `채권자 ${i + 1} 이자 근거` },
     );
   });
+  return edits;
+}
+
+/** 변제계획안 본문의 빈칸: 변제기간 · 수입 · 부양가족 · 생계비 · 예정액표 머리 (이전: 비어 있었다) */
+function planBodyEdits(d: CourtFilingMasterData): HwpxEdit[] {
+  const r = d.repaymentSummary;
+  const months = r.repaymentMonths || 0;
+  const start = String(d.court.firstRepaymentDate || '').match(/^(\d{4})[-.]\s*(\d{1,2})[-.]\s*(\d{1,2})/);
+  const edits: HwpxEdit[] = [];
+  if (start && months > 0) {
+    const [, y, m, day] = start.map(Number) as unknown as number[];
+    const endIndex = (m - 1) + (months - 1);
+    const ey = y + Math.floor(endIndex / 12);
+    const em = (endIndex % 12) + 1;
+    edits.push(
+      { kind: 'blank', anchor: '   [      ]년 [', offset: 1, text: ` ${m} `, label: '변제 시작 월' },
+      { kind: 'text', label: '변제 시작 연도', find: '   [      ]년 [', replace: `   [ ${y} ]년 [` },
+      { kind: 'text', label: '변제 종료일', find: ']월 [    ]일부터 [      ]년 [   ]월 [    ]일까지 [    ]개월간', replace: `]월 [ ${day} ]일부터 [ ${ey} ]년 [ ${em} ]월 [ ${day} ]일까지 [ ${months} ]개월간` },
+      { kind: 'blank', anchor: '       기간 : [      ]년 [', offset: 1, text: ` ${m} `, label: '가용소득 기간 시작 월' },
+      { kind: 'blank', anchor: '       기간 : [      ]년 [', offset: 3, text: ` ${em} `, label: '가용소득 기간 종료 월' },
+      { kind: 'blank', anchor: '       기간 : [      ]년 [', offset: 2, text: ` ]월 [ ${day} ]일부터 [ ${ey} ]년 [`, label: '가용소득 기간 종료 연도' },
+      { kind: 'blank', anchor: '       기간 : [      ]년 [', offset: 4, text: `]월 [ ${day} ]일까지`, label: '가용소득 기간 종료일' },
+      { kind: 'text', label: '가용소득 기간 시작 연도', find: '       기간 : [      ]년 [', replace: `       기간 : [ ${y} ]년 [` },
+    );
+  }
+  const income = won(r.monthlyNetIncome);
+  const workplace = d.debtor.workplaceName || '';
+  if (income) {
+    if (d.debtor.employmentType === '영업소득자') {
+      edits.push({ kind: 'text', label: '영업 수입', find: '      □ 변제기간 동안 [                  ]를 운영하여 얻는 월 평균 수입 [            ]원', replace: `      ■ 변제기간 동안 [ ${workplace} ]를 운영하여 얻는 월 평균 수입 [ ${income} ]원` });
+    } else {
+      edits.push(
+        { kind: 'blank', anchor: '      □ 변제기간 동안 [    ', offset: 1, text: workplace || '             ', label: '직장명' },
+        { kind: 'text', label: '급여 수입 표시', find: '      □ 변제기간 동안 [    ', replace: '      ■ 변제기간 동안 [    ' },
+        { kind: 'text', label: '월 평균 수입', find: ' ]에서 받는 월 평균 수입 [          ]원', replace: ` ]에서 받는 월 평균 수입 [ ${income} ]원` },
+      );
+    }
+  }
+  if (r.householdSize) edits.push({ kind: 'blank', anchor: '       (가) 채무자 및 피부양자:  총 [  ', offset: 1, text: String(r.householdSize), label: '부양가족 수' });
+  if (r.monthlyLivingCost) edits.push({ kind: 'text', label: '생계비', find: ': 월 [             ]원', replace: `: 월 [ ${won(r.monthlyLivingCost)} ]원` });
+  if ((r.additionalLivingCost || 0) > 0) {
+    edits.push({ kind: 'text', label: '조정 생계비', find: '       (다) 채무자 회생 및 파산에 관한 법률에 따라 조정된 생계비: 월 [               ]원 ', replace: `       (다) 채무자 회생 및 파산에 관한 법률에 따라 조정된 생계비: 월 [ ${won((r.monthlyLivingCost || 0) + r.additionalLivingCost)} ]원 ` });
+  }
+  const no = caseNo(d);
+  edits.push({ kind: 'text', label: '변제예정액표 머리', find: '20    개회 호채무자             ', replace: `${no ? `${no}호` : '20    개회       호'}   채무자 ${d.debtor.name}` });
   return edits;
 }
 
@@ -220,6 +282,7 @@ function d5110(d: CourtFilingMasterData): HwpxEdit[] {
     { kind: 'cell', table: 6, row: 0, col: 4, text: months ? `${months}회` : '회', label: '(B) 변제 횟수' },
     { kind: 'cell', table: 6, row: 0, col: 7, text: won(monthly * months), label: '(C) 총 실제 가용소득' },
   ];
+  edits.push(...planBodyEdits(d));
   // 채권자별 변제예정액 (표 7: 빈 행 2~6 = 5줄, 넘치면 6행을 늘림)
   edits.push(...creditorPlanTableEdits(d, { table: 7, firstRow: 2, blankRows: 5 }));
   edits.push(

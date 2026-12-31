@@ -1,5 +1,6 @@
 
 import type { CourtFilingMasterData } from '../../../../services/documents/courtFilingEngine';
+import { assetRows } from '../../../../services/documents/courtFilingSources';
 
 interface CourtFormProps {
   data: CourtFilingMasterData;
@@ -7,10 +8,10 @@ interface CourtFormProps {
 }
 
 export const AssetInventoryFormD5101: React.FC<CourtFormProps> = ({ data, isEditable }) => {
-  const sumBankBalance = data.assets.bankAccounts.reduce((sum, acc) => sum + acc.balance, 0);
-  const sumInsurance = data.assets.insurance.reduce((sum, ins) => sum + ins.refundAmount, 0);
-  const grossAssets = data.repaymentSummary.liquidationValue + data.assets.bankDeduction + data.assets.insuranceDeduction + data.assets.leaseDeposit.exemptDeposit;
-  const exemptAssets = data.assets.bankDeduction + data.assets.insuranceDeduction + data.assets.leaseDeposit.exemptDeposit;
+  // 금액 칸 합계 − 면제 = 청산가치 (HWPX와 같은 계산)
+  const rows = assetRows(data.assets, data.repaymentSummary.liquidationValue);
+  const names = (kind: 'equipment' | 'loan_receivable' | 'sales_receivable') =>
+    (data.assets.business || []).filter(b => b.kind === kind).map(b => b.name).join(', ');
 
   return (
     <div className="court-page bg-white pt-[170px] pb-[113px] px-[76px] w-[210mm] min-w-[210mm] max-w-[210mm] min-h-[297mm] mx-auto text-black font-serif text-[16px] leading-[2.0] box-border shadow-lg print:shadow-none print:border-none" style={{ pageBreakAfter: 'always' }}>
@@ -35,7 +36,7 @@ export const AssetInventoryFormD5101: React.FC<CourtFormProps> = ({ data, isEdit
           </tr>
           <tr>
             <td className="border border-black p-2 text-center font-semibold">예금</td>
-            <td className="border border-black p-2 text-right">{sumBankBalance.toLocaleString('ko-KR')}</td>
+            <td className="border border-black p-2 text-right">{rows.deposit.toLocaleString('ko-KR')}</td>
             <td className="border border-black p-2 text-center"></td>
             <td className="border border-black p-2">
               <table className="w-full border-collapse">
@@ -54,7 +55,7 @@ export const AssetInventoryFormD5101: React.FC<CourtFormProps> = ({ data, isEdit
                   ))}
                   {data.assets.bankAccounts.length === 0 && (
                     <tr>
-                      <td colSpan={3} className="text-center py-1 text-gray-400">없음</td>
+                      <td colSpan={3} className="text-center py-1">없음</td>
                     </tr>
                   )}
                 </tbody>
@@ -63,7 +64,7 @@ export const AssetInventoryFormD5101: React.FC<CourtFormProps> = ({ data, isEdit
           </tr>
           <tr>
             <td className="border border-black p-2 text-center font-semibold">보험</td>
-            <td className="border border-black p-2 text-right">{sumInsurance.toLocaleString('ko-KR')}</td>
+            <td className="border border-black p-2 text-right">{rows.insurance.toLocaleString('ko-KR')}</td>
             <td className="border border-black p-2 text-center"></td>
             <td className="border border-black p-2">
               <table className="w-full border-collapse">
@@ -82,7 +83,7 @@ export const AssetInventoryFormD5101: React.FC<CourtFormProps> = ({ data, isEdit
                   ))}
                   {data.assets.insurance.length === 0 && (
                     <tr>
-                      <td colSpan={3} className="text-center py-1 text-gray-400">없음</td>
+                      <td colSpan={3} className="text-center py-1">없음</td>
                     </tr>
                   )}
                 </tbody>
@@ -91,15 +92,16 @@ export const AssetInventoryFormD5101: React.FC<CourtFormProps> = ({ data, isEdit
           </tr>
           <tr>
             <td className="border border-black p-2 text-center font-semibold">자동차<br/>(오토바이 포함)</td>
-            <td className="border border-black p-2 text-right">{(data.assets.vehicle.netValue ?? 0).toLocaleString('ko-KR')}</td>
+            <td className="border border-black p-2 text-right">{rows.vehicle.toLocaleString('ko-KR')}</td>
             <td className="border border-black p-2 text-center"></td>
             <td className="border border-black p-2 text-sm">
+               {data.assets.vehicle.modelYear ? <div>{data.assets.vehicle.modelYear}</div> : null}
                평가액 {(data.assets.vehicle.estimatedValue ?? 0).toLocaleString('ko-KR')}원 - 피담보채무액 {(data.assets.vehicle.securedLoan ?? 0).toLocaleString('ko-KR')}원
             </td>
           </tr>
           <tr>
             <td className="border border-black p-2 text-center font-semibold">임차보증금<br/><span className="text-[12px] font-normal">(반환받을 금액을 금액란에 적는다.)</span></td>
-            <td className="border border-black p-2 text-right">{(data.assets.leaseDeposit.netValue ?? 0).toLocaleString('ko-KR')}</td>
+            <td className="border border-black p-2 text-right">{rows.lease.toLocaleString('ko-KR')}</td>
             <td className="border border-black p-2 text-center"></td>
             <td className="border border-black p-2">
                <div className="mb-1">임차물건: {data.assets.leaseDeposit.address}</div>
@@ -109,7 +111,7 @@ export const AssetInventoryFormD5101: React.FC<CourtFormProps> = ({ data, isEdit
           </tr>
           <tr>
             <td className="border border-black p-2 text-center font-semibold">부동산<br/><span className="text-[12px] font-normal">(환가예상액에서 피담보채권을 뺀 금액을 금액란에 적는다.)</span></td>
-            <td className="border border-black p-2 text-right">{(data.assets.realEstate.netValue ?? 0).toLocaleString('ko-KR')}</td>
+            <td className="border border-black p-2 text-right">{rows.realEstate.toLocaleString('ko-KR')}</td>
             <td className="border border-black p-2 text-center"></td>
             <td className="border border-black p-2">
                <div className="mb-1">소재지,면적: {data.assets.realEstate.address} ({data.assets.realEstate.area})</div>
@@ -120,35 +122,35 @@ export const AssetInventoryFormD5101: React.FC<CourtFormProps> = ({ data, isEdit
           </tr>
           <tr>
             <td className="border border-black p-2 text-center font-semibold">사업용 설비,<br/>재고품, 비품 등</td>
-            <td className="border border-black p-2 text-right">0</td>
+            <td className="border border-black p-2 text-right">{rows.equipment.toLocaleString('ko-KR')}</td>
             <td className="border border-black p-2 text-center"></td>
             <td className="border border-black p-2">
-               <div>품목, 개수: </div>
+               <div>품목, 개수: {names('equipment')}</div>
                <div>구입 시기: </div>
                <div>평가액: </div>
             </td>
           </tr>
           <tr>
             <td className="border border-black p-2 text-center font-semibold">대여금 채권</td>
-            <td className="border border-black p-2 text-right">0</td>
+            <td className="border border-black p-2 text-right">{rows.loan.toLocaleString('ko-KR')}</td>
             <td className="border border-black p-2 text-center"></td>
             <td className="border border-black p-2">
-               <div>상대방 채무자 1: <span className="float-right">□ 소명자료 별첨</span></div>
+               <div>상대방 채무자 1: {names('loan_receivable')} <span className="float-right">□ 소명자료 별첨</span></div>
                <div>상대방 채무자 2: <span className="float-right">□ 소명자료 별첨</span></div>
             </td>
           </tr>
           <tr>
             <td className="border border-black p-2 text-center font-semibold">매출금 채권</td>
-            <td className="border border-black p-2 text-right">0</td>
+            <td className="border border-black p-2 text-right">{rows.sales.toLocaleString('ko-KR')}</td>
             <td className="border border-black p-2 text-center"></td>
             <td className="border border-black p-2">
-               <div>상대방 채무자 1: <span className="float-right">□ 소명자료 별첨</span></div>
+               <div>상대방 채무자 1: {names('sales_receivable')} <span className="float-right">□ 소명자료 별첨</span></div>
                <div>상대방 채무자 2: <span className="float-right">□ 소명자료 별첨</span></div>
             </td>
           </tr>
           <tr>
             <td className="border border-black p-2 text-center font-semibold">예상 퇴직금</td>
-            <td className="border border-black p-2 text-right">{(data.assets.severancePay.netValue ?? 0).toLocaleString('ko-KR')}</td>
+            <td className="border border-black p-2 text-right">{rows.severance.toLocaleString('ko-KR')}</td>
             <td className="border border-black p-2 text-center"></td>
             <td className="border border-black p-2">
                근무처: {data.assets.severancePay.company} (압류할 수 없는 퇴직금 {(data.assets.severancePay.exemptAmount ?? 0).toLocaleString('ko-KR')}원 제외)
@@ -156,26 +158,26 @@ export const AssetInventoryFormD5101: React.FC<CourtFormProps> = ({ data, isEdit
           </tr>
           <tr>
             <td className="border border-black p-2 text-center font-semibold">기타 (        )</td>
-            <td className="border border-black p-2 text-right">0</td>
+            <td className="border border-black p-2 text-right">{rows.other.toLocaleString('ko-KR')}</td>
             <td className="border border-black p-2 text-center"></td>
-            <td className="border border-black p-2"></td>
+            <td className="border border-black p-2">{(data.assets.others || []).map(o => `${o.label} ${o.amount.toLocaleString('ko-KR')}원`).join(', ')}</td>
           </tr>
           <tr>
             <td className="border border-black p-2 text-center font-bold">합계</td>
-            <td className="border border-black p-2 text-right font-bold">{grossAssets.toLocaleString('ko-KR')}</td>
+            <td className="border border-black p-2 text-right font-bold">{rows.gross.toLocaleString('ko-KR')}</td>
             <td className="border border-black p-2 text-center"></td>
             <td className="border border-black p-2"></td>
           </tr>
           <tr>
             <td className="border border-black p-2 text-center font-semibold">면제재산 결정신청 금액</td>
-            <td className="border border-black p-2 text-right">{exemptAssets.toLocaleString('ko-KR')}</td>
+            <td className="border border-black p-2 text-right">{rows.exempt.toLocaleString('ko-KR')}</td>
             <td colSpan={2} className="border border-black p-2">
               면제재산 결정신청 내용:
             </td>
           </tr>
           <tr>
             <td className="border border-black p-2 text-center font-bold">청산가치</td>
-            <td className="border border-black p-2 text-right font-bold text-red-600">{(data.repaymentSummary.liquidationValue ?? 0).toLocaleString('ko-KR')}</td>
+            <td className="border border-black p-2 text-right font-bold">{rows.liquidation.toLocaleString('ko-KR')}</td>
             <td colSpan={2} className="border border-black p-2"></td>
           </tr>
         </tbody>

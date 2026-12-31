@@ -23,7 +23,7 @@ const master = (n: number): any => ({
     cash: 100_000, bankAccounts: [{ bankName: 'TEST은행', accountNumber: '111-222', balance: 500_000 }], bankDeduction: 0,
     insurance: [{ companyName: 'TEST생명', policyNumber: 'P-1', refundAmount: 300_000 }], insuranceDeduction: 0,
     vehicle: { modelYear: '', estimatedValue: 0, securedLoan: 0, netValue: 0 },
-    leaseDeposit: { address: '경기 시험시 1', deposit: 10_000_000, monthlyRent: 400_000, exemptDeposit: 0, netValue: 0 },
+    leaseDeposit: { address: '경기 시험시 1', deposit: 10_000_000, monthlyRent: 400_000, exemptDeposit: 0, netValue: 10_000_000 },
     realEstate: { address: '', area: '', marketValue: 0, mortgage: 0, netValue: 0 },
     severancePay: { company: '', amount: 0, exemptAmount: 0, netValue: 0 },
   },
@@ -51,7 +51,8 @@ describe('법원 양식 HWPX 채움 (H-1 1묶음)', () => {
     const xml = await (await JSZip.loadAsync(r.bytes!)).file('Contents/section0.xml')!.async('string');
     expect(xml).toContain('TEST채권자17');
     expect(xml).toContain('17번 채권 내용');
-    expect(xml).toContain('■ 부속서류 (1)');
+    expect(xml).toContain('<hp:t> ■   </hp:t>');
+    expect(xml).toContain('<hp:t>(1)</hp:t>');
   });
 
   it('D5110: 채권자 8명이면 변제예정액 표 행을 늘리고 합계 행을 찾는다', async () => {

@@ -11,7 +11,11 @@ import JSZip from 'jszip';
 
 export type HwpxEdit =
   | { kind: 'text'; find: string; replace: string; /** 같은 글이 여러 번이면 몇 번째(0부터), 없으면 전부 */ occurrence?: number; label?: string }
-  | { kind: 'cell'; table: number; row: number; col: number; text: string; label?: string }
+  | { kind: 'cell'; table: number; row: number; col: number; text: string; label?: string; /** 그 칸 글의 글자 모양(header.xml charPr id) */ charPr?: number }
+  /** 칸 안의 글 조각(<hp:t>)마다 바꾼다. null 은 그대로. 여러 문단 칸은 이것으로 채워야 글자가 겹치지 않는다 */
+  | { kind: 'cellRuns'; table: number; row: number; col: number; runs: (string | null)[]; label?: string }
+  /** anchor 글 조각에서 offset 칸 떨어진 조각(밑줄 빈칸)을 바꾼다 */
+  | { kind: 'blank'; anchor: string; offset: number; text: string; label?: string }
   | { kind: 'rows'; table: number; templateRow: number; rows: string[][]; label?: string }
   /** n번째 표가 든 문단을 times번 복제해 바로 뒤에 넣는다 (채권자가 양식 칸보다 많을 때). 복제한 표는 n+1, n+2… 번째 표가 된다 */
   | { kind: 'cloneTable'; table: number; times: number; label?: string };
@@ -78,7 +82,7 @@ function findTable(xml: string, n: number): { start: number; end: number } | nul
   return null;
 }
 
-function setCellInTable(tbl: string, row: number, col: number, text: string): { tbl: string; ok: boolean } {
+function setCellInTable(tbl: string, row: number, col: number, text: string, charPr?: number): { tbl: string; ok: boolean } {
   const cellRe = /<hp:tc\b[\s\S]*?<\/hp:tc>/g;
   let ok = false;
   const out = tbl.replace(cellRe, (cell) => {
@@ -86,6 +90,7 @@ function setCellInTable(tbl: string, row: number, col: number, text: string): { 
     const addr = cell.match(/<hp:cellAddr colAddr="(\d+)" rowAddr="(\d+)"/);
     if (!addr || Number(addr[1]) !== col || Number(addr[2]) !== row) return cell;
     ok = true;
+    if (charPr !== undefined) cell = cell.replace(/(<hp:run\b[^>]*charPrIDRef=")\d+(")/g, `$1${charPr}$2`);
     // 첫 글이 있으면 그 글을, 없으면 첫 run 안에 글을 넣는다
     if (/<hp:t(\s[^>]*)?>[\s\S]*?<\/hp:t>/.test(cell)) {
       let first = true;
@@ -101,6 +106,36 @@ function setCellInTable(tbl: string, row: number, col: number, text: string): { 
     return cell.replace(/(<hp:run\b[^>]*>)/, `$1<hp:t>${escapeXml(text)}</hp:t>`);
   });
   return { tbl: out, ok };
+}
+
+const T_RUN = /<hp:t(\s[^>]*)?>([\s\S]*?)<\/hp:t>/g;
+
+function setCellRunsInTable(tbl: string, row: number, col: number, runs: (string | null)[]): { tbl: string; ok: boolean } {
+  let ok = false;
+  const out = tbl.replace(/<hp:tc\b[\s\S]*?<\/hp:tc>/g, (cell) => {
+    if (ok) return cell;
+    const addr = cell.match(/<hp:cellAddr colAddr="(\d+)" rowAddr="(\d+)"/);
+    if (!addr || Number(addr[1]) !== col || Number(addr[2]) !== row) return cell;
+    if ((cell.match(T_RUN) || []).length < runs.length) return cell;
+    ok = true;
+    let i = -1;
+    return cell.replace(T_RUN, (w, attrs = '') => {
+      i += 1;
+      const v = runs[i];
+      return v === null || v === undefined ? w : `<hp:t${attrs}>${escapeXml(v)}</hp:t>`;
+    });
+  });
+  return { tbl: out, ok };
+}
+
+/** blank 편집: anchor 조각에서 offset 만큼 떨어진 조각의 글을 바꾼다 */
+function replaceNearRun(xml: string, anchor: string, offset: number, text: string): { xml: string; ok: boolean } {
+  const runs = [...xml.matchAll(T_RUN)];
+  const at = runs.findIndex(r => plainOf(r[2]) === anchor);
+  const target = at >= 0 ? runs[at + offset] : undefined;
+  if (!target || target.index === undefined) return { xml, ok: false };
+  const next = `<hp:t${target[1] || ''}>${escapeXml(text)}</hp:t>`;
+  return { xml: xml.slice(0, target.index) + next + xml.slice(target.index + target[0].length), ok: true };
 }
 
 /** 표의 견본 행(templateRow)을 rows 수만큼 복제해 칸마다 값을 넣고, 아래 행 번호를 민다 */
@@ -185,11 +220,19 @@ export function applyEditsToSection(xml: string, edits: HwpxEdit[]): { xml: stri
       applied += r.count;
       continue;
     }
+    if (e.kind === 'blank') {
+      const r = replaceNearRun(xml, e.anchor, e.offset, e.text);
+      if (!r.ok) missing.push(e.label || e.anchor.trim());
+      else { xml = r.xml; applied += 1; }
+      continue;
+    }
     const loc = findTable(xml, e.table);
     if (!loc) { missing.push(e.label || `표 ${e.table + 1}`); continue; }
     const tbl = xml.slice(loc.start, loc.end);
-    const r = e.kind === 'cell' ? setCellInTable(tbl, e.row, e.col, e.text) : expandRows(tbl, (e as any).templateRow, (e as any).rows);
-    if (!r.ok) { missing.push(e.label || `표 ${e.table + 1} (${e.kind === 'cell' ? `${e.row},${e.col}` : `행 ${e.templateRow}`})`); continue; }
+    const r = e.kind === 'cell' ? setCellInTable(tbl, e.row, e.col, e.text, e.charPr)
+      : e.kind === 'cellRuns' ? setCellRunsInTable(tbl, e.row, e.col, e.runs)
+        : expandRows(tbl, e.templateRow, e.rows);
+    if (!r.ok) { missing.push(e.label || `표 ${e.table + 1} (${e.kind === 'rows' ? `행 ${e.templateRow}` : `${e.row},${e.col}`})`); continue; }
     xml = xml.slice(0, loc.start) + r.tbl + xml.slice(loc.end);
     applied += 1;
   }

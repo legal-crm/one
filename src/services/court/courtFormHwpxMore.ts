@@ -8,6 +8,7 @@
 //  위치는 public/court-forms/hwpx 양식의 원래 글 덩어리 기준 — 못 찾으면 출력 전 검사가 막는다.
 //  값을 모르는 칸은 원래 빈칸을 그대로 둔다(지어낸 값 없음). 면책신청서 날짜는 접수할 때 적도록 비운다.
 // ============================================================
+import { fullCaseNo } from './caseNo';
 import type { CourtFilingMasterData } from '../documents/courtFilingEngine';
 import type { HwpxEdit } from './hwpxBuilder';
 
@@ -19,10 +20,7 @@ const ymdDots = (s?: string) => {
   return m ? `${m[1]}. ${Number(m[2])}. ${Number(m[3])}.` : s;
 };
 const court = (d: CourtFilingMasterData) => (d.court.courtName || '').trim();
-const caseNo = (d: CourtFilingMasterData) => {
-  const c = d.court;
-  return c.caseNumber ? `${c.caseYear || ''}${c.caseType || '개회'}${c.caseNumber}` : '';
-};
+const caseNo = (d: CourtFilingMasterData) => fullCaseNo(d.court);
 const keep = (value: string, orig: string) => (value ? value : orig);
 
 // ── 송달장소 및 송달영수인 신고서 ──

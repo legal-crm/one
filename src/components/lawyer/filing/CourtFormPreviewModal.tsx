@@ -11,7 +11,7 @@
 // - R07: 첨부서류 일체 (4대 발급처 체크리스트)
 // ============================================================
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   X, Printer, Edit3, ZoomIn, ZoomOut, RotateCcw, 
   FileText, CheckCircle2, ChevronLeft, ChevronRight, Download
@@ -19,20 +19,21 @@ import {
 import { toast } from 'sonner';
 import ModalPortal from '../../common/ModalPortal';
 import type { ConsultRequest, CrmClientExtension } from '../../../types';
-import { 
-  buildCourtCoverHtml,
-  buildCourtApplicationBody1Html,
-  buildCourtApplicationBody2Html,
-  buildCourtCreditorListHtml,
-  buildCourtPropertyListHtml,
-  buildCourtIncomeExpenseHtml,
-  buildCourtStatementHtml,
-  buildCourtRepaymentPlanHtml,
-  buildCourtPowerOfAttorneyHtml,
-  buildCourtRequiredDocumentChecklistHtml,
-  escapeHtml,
-  type CourtFormDataContext
-} from '../../../services/court/CourtFormHtmlBuilder';
+import { escapeHtml } from '../../../services/court/CourtFormHtmlBuilder';
+import { buildCourtMaster } from '../../../services/documents/courtFilingDraft';
+import { renderCourtForms, wrapCourtFormHtml, type CourtFormKey } from '../courtDocs/courtPdfHtml';
+
+/** 미리보기 탭 코드 → 서식 (화면 서식기와 같은 서식) */
+const PREVIEW_FORMS: Record<string, CourtFormKey[]> = {
+  R01: ['cover', 'petition'],
+  R02: ['creditors'],
+  R06: ['assets'],
+  R08: ['income'],
+  R10: ['statement'],
+  R04: ['plan', 'schedule'],
+  R03: ['poa'],
+  R07: ['evidence'],
+};
 
 interface CourtFormPreviewModalProps {
   isOpen: boolean;
@@ -75,51 +76,26 @@ function CourtFormPreviewModalInner({
   const [activeCode, setActiveCode] = useState<string>(initialFormCode);
   const [zoomLevel, setZoomLevel] = useState<number>(0.9); // 기본 배율 90%
 
-  // HTML 빌더용 컨텍스트 구성
-  const ctx: CourtFormDataContext = useMemo(() => {
-    return {
-      clientRequest,
-      crmExt,
-      creditors: crmExt.repaymentPlan?.creditors || [],
-      lawyerName: crmExt.petitionInfo?.lawyerName || activeLawyerName,
-      firmName: crmExt.petitionInfo?.firmName || '',
-      courtName: crmExt.petitionInfo?.courtName || crmExt.courtCase?.courtName || clientRequest.court || '서울회생법원',
-    };
-  }, [clientRequest, crmExt, activeLawyerName]);
+  // 사건 자료 → 서식 데이터 (화면 서식기와 같은 계산)
+  const masterData = useMemo(() => buildCourtMaster({
+    clientRequest,
+    crmExt,
+    lawyerName: crmExt.petitionInfo?.lawyerName || activeLawyerName,
+    courtName: crmExt.petitionInfo?.courtName || undefined,
+  }), [clientRequest, crmExt, activeLawyerName]);
 
-  // 선택된 서식의 결합 HTML 생성
-  const renderedHtml = useMemo(() => {
-    try {
-      switch (activeCode) {
-        case 'R01':
-          return (
-            buildCourtCoverHtml(ctx) +
-            buildCourtApplicationBody1Html(ctx) +
-            buildCourtApplicationBody2Html(ctx)
-          );
-        case 'R02':
-          return buildCourtCreditorListHtml(ctx);
-        case 'R06':
-          return buildCourtPropertyListHtml(ctx);
-        case 'R08':
-          return buildCourtIncomeExpenseHtml(ctx);
-        case 'R10':
-          return buildCourtStatementHtml(ctx);
-        case 'R04':
-          return buildCourtRepaymentPlanHtml(ctx);
-        case 'R03':
-          return buildCourtPowerOfAttorneyHtml(ctx);
-        case 'R07':
-          return buildCourtRequiredDocumentChecklistHtml(ctx);
-        default:
-          return '<div style="padding: 40px; text-align: center;">서식 정보를 찾을 수 없습니다.</div>';
-      }
-    } catch (err) {
-      console.error('Error building court form HTML:', err);
-      return `<div style="padding: 40px; color: red; text-align: center;">서식 렌더링 중 오류가 발생했습니다: ${escapeHtml(String(err))}</div>`;
-    }
-  }, [activeCode, ctx]);
-
+  const [renderedHtml, setRenderedHtml] = useState('');
+  useEffect(() => {
+    let alive = true;
+    setRenderedHtml('');
+    renderCourtForms(PREVIEW_FORMS[activeCode] || [], masterData)
+      .then(html => { if (alive) setRenderedHtml(html || '<div style="padding: 40px; text-align: center;">서식 정보를 찾을 수 없습니다.</div>'); })
+      .catch(err => {
+        console.error('Error building court form HTML:', err);
+        if (alive) setRenderedHtml(`<div style="padding: 40px; color: red; text-align: center;">서식 렌더링 중 오류가 발생했습니다: ${escapeHtml(String(err))}</div>`);
+      });
+    return () => { alive = false; };
+  }, [activeCode, masterData]);
   const activeTabMeta = FORM_TABS.find(t => t.code === activeCode) || FORM_TABS[0];
 
   // 인쇄 실행
@@ -130,35 +106,7 @@ function CourtFormPreviewModalInner({
       return;
     }
 
-    printWindow.document.write(`
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>${escapeHtml(activeTabMeta.name)} - ${escapeHtml(clientRequest.clientName || '신청인')}</title>
-          <meta charset="utf-8" />
-          <style>
-            @page {
-              size: A4 portrait;
-              margin: 0;
-            }
-            body {
-              margin: 0;
-              padding: 0;
-              background: #ffffff;
-              font-family: 'Batang', 'BatangChe', '바탕', 'Gungsuh', serif;
-              font-size: 16px;
-              line-height: 2.0;
-              color: #000000;
-              -webkit-print-color-adjust: exact;
-              print-color-adjust: exact;
-            }
-          </style>
-        </head>
-        <body>
-          ${renderedHtml}
-        </body>
-      </html>
-    `);
+    printWindow.document.write(wrapCourtFormHtml(renderedHtml, `${activeTabMeta.name} - ${clientRequest.clientName || '신청인'}`));
     printWindow.document.close();
     printWindow.focus();
     setTimeout(() => {
@@ -192,7 +140,7 @@ function CourtFormPreviewModalInner({
                 </h3>
               </div>
               <p className="text-xs text-slate-400 mt-0.5 truncate">
-                신청인: {clientRequest.clientName || '신청인'} · 관할: {ctx.courtName}
+                신청인: {clientRequest.clientName || '신청인'} · 관할: {masterData.court.courtName || '(미입력)'}
               </p>
             </div>
           </div>

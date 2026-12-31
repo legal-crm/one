@@ -3,7 +3,7 @@ import JSZip from 'jszip';
 import { FileText } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ConsultRequest, CrmClientExtension } from '../../../types';
-import { buildCourtFilingMasterData } from '../../../services/documents/courtFilingEngine';
+import { buildCourtMaster } from '../../../services/documents/courtFilingDraft';
 import { buildFilledCourtForm, FILLED_FORMS, type FilledFormCode, type FilledFormGroup } from '../../../services/court/courtFormHwpx';
 import { downloadBlob } from '../../../services/court/hwpxBuilder';
 
@@ -13,7 +13,11 @@ import { downloadBlob } from '../../../services/court/hwpxBuilder';
  *  * 주민등록번호는 이 화면 메모리에만 두고 저장하지 않는다 (L8)
  *  * 출력 전 검사(CourtDocGuard)가 막은 서식은 ZIP에 넣지 않고 사유를 보여 준다
  */
-export default function HwpxBatchSection({ clientRequest, crmExt, lawyerName, kind = 'rehab' }: { clientRequest: ConsultRequest; crmExt: CrmClientExtension; lawyerName?: string; kind?: 'rehab' | 'bankruptcy' }) {
+export default function HwpxBatchSection({ clientRequest, crmExt, lawyerName, kind = 'rehab', rrn, onRrnChange: setRrn }: {
+  clientRequest: ConsultRequest; crmExt: CrmClientExtension; lawyerName?: string; kind?: 'rehab' | 'bankruptcy';
+  /** 묶음 PDF 와 함께 쓰는 주민등록번호 (화면 메모리에만) */
+  rrn: string; onRrnChange: (value: string) => void;
+}) {
   // 회생: 신청 핵심(기본 선택) + 부속·면책(필요할 때 고름) / 파산: 파산·면책 서식
   const groups: FilledFormGroup[] = kind === 'bankruptcy' ? ['bankruptcy'] : ['rehab', 'rehab_extra'];
   const codes = (Object.keys(FILLED_FORMS) as FilledFormCode[])
@@ -21,7 +25,6 @@ export default function HwpxBatchSection({ clientRequest, crmExt, lawyerName, ki
     .sort((a, b) => (groups.indexOf(FILLED_FORMS[a].group) - groups.indexOf(FILLED_FORMS[b].group)) || FILLED_FORMS[a].order - FILLED_FORMS[b].order);
   // 기본 선택: 신청 핵심 서류만 (부속·면책, 중지명령, 파산 뒤 따로 내는 면책신청서는 필요할 때 고름)
   const [picked, setPicked] = useState<Record<string, boolean>>(() => Object.fromEntries(codes.map(c => [c, FILLED_FORMS[c].group !== 'rehab_extra' && c !== 'D5113' && c !== 'BKD'])));
-  const [rrn, setRrn] = useState('');
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
 
@@ -29,7 +32,7 @@ export default function HwpxBatchSection({ clientRequest, crmExt, lawyerName, ki
     setBusy(true);
     setProblems([]);
     try {
-      const master = buildCourtFilingMasterData(clientRequest, crmExt, lawyerName || '');
+      const master = buildCourtMaster({ clientRequest, crmExt, lawyerName: lawyerName || '', residentNumber: rrn });
       const zip = new JSZip();
       const issues: string[] = [];
       let added = 0;
@@ -81,7 +84,7 @@ export default function HwpxBatchSection({ clientRequest, crmExt, lawyerName, ki
         );
       })}
       <label className="block text-xs font-bold text-slate-700">
-        채무자 주민등록번호 (저장하지 않음 — {kind === 'bankruptcy' ? '파산 및 면책 신청서' : '개시신청서·금지/중지명령·위임장·면책신청서'}에 넣을 때만)
+        채무자 주민등록번호 (저장하지 않음 — {kind === 'bankruptcy' ? '파산 및 면책 신청서' : '묶음 PDF·HWPX의 개시신청서·금지/중지명령·위임장·면책신청서'}에 넣을 때만)
         <input
           className="mt-1 w-full min-h-11 rounded-xl border border-slate-300 px-3 text-sm"
           value={rrn}

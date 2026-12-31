@@ -98,7 +98,7 @@ export const ProhibitionOrderFormD5114: React.FC<CourtFormProps> = ({ data }) =>
       <div className="mt-16 text-center text-[16px]">
         <p className="mb-8">{applicationDate}</p>
         <p className="mb-2">
-          {'                                     '}신청인(채무자){'                    '}(서명 또는 날인)
+          {'                                     '}신청인(채무자){'   '}{debtor?.name || ''}{'   '}(서명 또는 날인)
         </p>
         <p className="text-left">
           {'  '}연락 가능한 전화번호: <F k="debtor.phone">{debtor?.phone || ''}</F>

@@ -91,7 +91,7 @@ export const ServiceReportForm: React.FC<CourtFormProps> = ({ data }) => {
       </div>
 
       <div className="mt-12 text-center text-[18px] font-bold">
-        {court?.courtName || '서울회생법원'} 귀중
+        {court?.courtName || '        법원'} 귀중
       </div>
     </div>
   );

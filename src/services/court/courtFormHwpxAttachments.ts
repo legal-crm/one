@@ -5,6 +5,7 @@
 // ============================================================
 import type { CourtFilingMasterData } from '../documents/courtFilingEngine';
 import type { HwpxEdit } from './hwpxBuilder';
+import { assetRows } from '../documents/courtFilingSources';
 
 const won = (n?: number) => (Number.isFinite(n) ? `${Math.round(n as number).toLocaleString('ko-KR')}` : '');
 const amt = (n?: number) => (n && n > 0 ? won(n) : '');
@@ -25,14 +26,15 @@ export function d5101(d: CourtFilingMasterData): HwpxEdit[] {
   const l = a.leaseDeposit || {};
   const re = a.realEstate || {};
   const sv = a.severancePay || {};
-  const total = (a.cash || 0) + bankSum + insSum + (v.estimatedValue || 0) + (l.deposit || 0) + (re.netValue || 0) + (sv.netValue || 0);
+  // 화면 서식과 같은 계산: 금액 칸 = 반환받을 금액·담보를 뺀 값, 합계 − 면제 = 청산가치
+  const rows = assetRows(d.assets, d.repaymentSummary?.liquidationValue || 0);
   const e: HwpxEdit[] = [
     { kind: 'cell', table: 0, row: 1, col: 1, text: amt(a.cash), label: '현금' },
     { kind: 'cell', table: 0, row: 2, col: 1, text: amt(bankSum), label: '예금 합계' },
     { kind: 'cell', table: 0, row: 5, col: 1, text: amt(insSum), label: '보험 합계' },
-    { kind: 'cell', table: 0, row: 8, col: 1, text: amt(v.estimatedValue), label: '자동차 시가' },
-    { kind: 'cell', table: 0, row: 8, col: 3, text: v.modelYear ? `${v.modelYear}${v.securedLoan ? ` (담보 ${won(v.securedLoan)}원)` : ''}` : '', label: '자동차 비고' },
-    { kind: 'cell', table: 0, row: 9, col: 1, text: amt(l.deposit), label: '임차보증금' },
+    { kind: 'cell', table: 0, row: 8, col: 1, text: amt(rows.vehicle), label: '자동차 금액' },
+    { kind: 'cell', table: 0, row: 8, col: 3, text: v.modelYear ? `${v.modelYear}${v.securedLoan ? ` (평가액 ${won(v.estimatedValue)}원 - 담보 ${won(v.securedLoan)}원)` : ''}` : '', label: '자동차 비고' },
+    { kind: 'cell', table: 0, row: 9, col: 1, text: amt(rows.lease), label: '임차보증금' },
     { kind: 'cell', table: 0, row: 9, col: 4, text: l.address || '', label: '임차물건' },
     { kind: 'cell', table: 0, row: 10, col: 4, text: l.deposit || l.monthlyRent ? `보증금 ${won(l.deposit || 0)}원, 월세 ${won(l.monthlyRent || 0)}원` : '', label: '보증금 및 월세' },
     { kind: 'cell', table: 0, row: 12, col: 1, text: amt(re.netValue), label: '부동산' },
@@ -41,8 +43,15 @@ export function d5101(d: CourtFilingMasterData): HwpxEdit[] {
     { kind: 'cell', table: 0, row: 16, col: 4, text: amt(re.mortgage) ? `근저당 ${amt(re.mortgage)}원` : '', label: '담보권' },
     { kind: 'cell', table: 0, row: 24, col: 1, text: amt(sv.netValue), label: '예상 퇴직금' },
     { kind: 'cell', table: 0, row: 24, col: 3, text: `근무처: ${sv.company || d.debtor.workplaceName || ''} (압류할 수 없는 퇴직금 ${won(sv.exemptAmount || 0)}원 제외)`, label: '퇴직금 비고' },
-    { kind: 'cell', table: 0, row: 26, col: 1, text: total > 0 ? won(total) : '', label: '합계' },
-    { kind: 'cell', table: 0, row: 28, col: 1, text: amt(d.repaymentSummary?.liquidationValue), label: '청산가치' },
+    { kind: 'cell', table: 0, row: 17, col: 1, text: amt(rows.equipment), label: '사업용 설비' },
+    { kind: 'cell', table: 0, row: 17, col: 4, text: (d.assets.business || []).filter(b => b.kind === 'equipment').map(b => b.name).join(', '), label: '사업용 설비 품목' },
+    { kind: 'cell', table: 0, row: 20, col: 1, text: amt(rows.loan), label: '대여금 채권' },
+    { kind: 'cell', table: 0, row: 22, col: 1, text: amt(rows.sales), label: '매출금 채권' },
+    { kind: 'cell', table: 0, row: 25, col: 1, text: amt(rows.other), label: '기타 재산' },
+    { kind: 'cell', table: 0, row: 25, col: 3, text: (d.assets.others || []).map(o => `${o.label} ${won(o.amount)}원`).join(', '), label: '기타 재산 내역' },
+    { kind: 'cell', table: 0, row: 26, col: 1, text: rows.gross > 0 ? won(rows.gross) : '', label: '합계' },
+    { kind: 'cell', table: 0, row: 27, col: 1, text: amt(rows.exempt), label: '면제재산 금액' },
+    { kind: 'cell', table: 0, row: 28, col: 1, text: amt(rows.liquidation), label: '청산가치' },
   ];
   banks.forEach((b, i) => {
     e.push(
@@ -134,9 +143,18 @@ export function d5105(d: CourtFilingMasterData): HwpxEdit[] {
   const causes: string[] = Array.isArray(st.debtCauses) ? st.debtCauses : [];
   const mark = (on: boolean) => (on ? '(○)' : '(  )');
   const seized = !!st.hasLitigationOrSeizure || (d.stayCases || []).length > 0;
+  const jobs: { period: string; company: string; position: string }[] = (st.jobs || []).slice(0, 4);
   const e: HwpxEdit[] = [
-    { kind: 'cell', table: 0, row: 1, col: 3, text: d.debtor.workplaceName || '', label: '현 직장명' },
-    { kind: 'cell', table: 0, row: 1, col: 5, text: d.debtor.jobTitle || '', label: '현 직위' },
+    ...(jobs.length
+      ? jobs.flatMap((j, i): HwpxEdit[] => [
+        ...(j.period ? [{ kind: 'cell' as const, table: 0, row: i * 2, col: 1, text: `             ${j.period} (자영, 근무)`, label: `경력 ${i + 1} 기간` }] : []),
+        { kind: 'cell', table: 0, row: i * 2 + 1, col: 3, text: j.company, label: `경력 ${i + 1} 직장명` },
+        { kind: 'cell', table: 0, row: i * 2 + 1, col: 5, text: j.position, label: `경력 ${i + 1} 직위` },
+      ])
+      : [
+        { kind: 'cell' as const, table: 0, row: 1, col: 3, text: d.debtor.workplaceName || '', label: '현 직장명' },
+        { kind: 'cell' as const, table: 0, row: 1, col: 5, text: d.debtor.jobTitle || '', label: '현 직위' },
+      ]),
     { kind: 'cell', table: 3, row: 0, col: 0, text: st.detailedReasonEssay || '', label: '구체적 사정' },
     {
       kind: 'text', label: '소송·압류 경험',
@@ -151,8 +169,16 @@ export function d5105(d: CourtFilingMasterData): HwpxEdit[] {
   if (h) {
     e.push({ kind: 'cell', table: 1, row: h.row, col: 0, text: h.text, label: '거주 상황' });
     const l: any = d.assets?.leaseDeposit || {};
+    const home: any = st.residence || {};
     if (st.housingType === '임차(전월세) 주택') {
-      e.push({ kind: 'cell', table: 1, row: 2, col: 1, text: `임대보증금 ( ${won(l.deposit || 0)} 원) 임대료 (월 ${won(l.monthlyRent || 0)} 원), 연체액 (    원) 임차인 성명 (      )${st.housingDetail ? ` ${st.housingDetail}` : ''}`, label: '임차 내역' });
+      const deposit = l.deposit || home.deposit || 0;
+      const rent = l.monthlyRent || home.monthlyRent || 0;
+      e.push({
+        kind: 'cellRuns', table: 1, row: 2, col: 1, label: '임차 내역',
+        runs: [deposit ? ` 임대보증금 ( ${won(deposit)} 원)` : null, rent ? ` 임대료 (월 ${won(rent)} 원), 연체액 (             원)` : null, st.housingDetail ? ` ${st.housingDetail}` : null],
+      });
+    } else if (h.row === 3 && (home.ownerName || home.ownerRelation)) {
+      e.push({ kind: 'cellRuns', table: 1, row: 3, col: 1, label: '소유자', runs: [` 소유자 성명 ( ${home.ownerName || '        '} ) `, ` 신청인과의 관계 ( ${home.ownerRelation || '      '} )`] });
     } else if (st.housingDetail) {
       e.push({ kind: 'cell', table: 1, row: h.row, col: 1, text: st.housingDetail, label: '거주 상세' });
     }

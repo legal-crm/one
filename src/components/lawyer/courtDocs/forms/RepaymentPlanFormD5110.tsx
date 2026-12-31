@@ -101,16 +101,19 @@ export const RepaymentPlanFormD5110: React.FC<CourtFormProps> = ({ data, isEdita
               <td className="border border-black p-2 font-semibold text-center w-1/2">신청인의 재산 (청산가치)</td>
             </tr>
             <tr>
-              <td className="border border-black p-2 text-center">{(repaymentSummary.totalRepaymentAmount ?? 0).toLocaleString('ko-KR')}원</td>
+              <td className="border border-black p-2 text-center">{repaymentSummary.presentValue ? `${repaymentSummary.presentValue.toLocaleString('ko-KR')}원` : ''}</td>
               <td className="border border-black p-2 text-center">{(repaymentSummary.liquidationValue ?? 0).toLocaleString('ko-KR')}원</td>
             </tr>
           </tbody>
         </table>
-        <p className="mt-2 text-center font-bold">
-          {repaymentSummary.totalRepaymentAmount >= repaymentSummary.liquidationValue 
-            ? '총변제액의 현재가치가 청산가치 이상이므로 청산가치 보장의 원칙을 충족함.' 
-            : '총변제액의 현재가치가 청산가치보다 적어 청산가치 보장의 원칙에 위배될 우려가 있음.'}
-        </p>
+        {/* 현재가치는 변제계획 편집기 계산값만 쓴다. 없으면 판정하지 않는다 */}
+        {repaymentSummary.presentValue ? (
+          <p className="mt-2 text-center font-bold">
+            {repaymentSummary.presentValue >= repaymentSummary.liquidationValue
+              ? '총변제액의 현재가치가 청산가치 이상이므로 청산가치 보장의 원칙을 충족함.'
+              : '총변제액의 현재가치가 청산가치보다 적어 청산가치 보장의 원칙에 위배될 우려가 있음.'}
+          </p>
+        ) : null}
       </div>
     </div>
   );

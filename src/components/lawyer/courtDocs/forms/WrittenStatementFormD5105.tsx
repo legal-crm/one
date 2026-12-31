@@ -1,3 +1,4 @@
+import React from 'react';
 
 import type { CourtFilingMasterData } from '../../../../services/documents/courtFilingEngine';
 import { normalizeDebtCauses, STATEMENT_DEBT_CAUSES } from '../../../../services/court/statementDebtCauses';
@@ -8,7 +9,15 @@ interface CourtFormProps {
 }
 
 export const WrittenStatementFormD5105: React.FC<CourtFormProps> = ({ data, isEditable }) => {
-  const { statement, stayCases } = data;
+  const { statement, stayCases, debtor, assets } = data;
+  const saved = (statement.jobs || []).slice(0, 4);
+  const jobs = saved.length ? [...saved] : [{ period: '', company: debtor.workplaceName, position: debtor.jobTitle }];
+  while (jobs.length < 2) jobs.push({ period: '', company: '', position: '' });
+  const home = statement.residence;
+  const deposit = assets.leaseDeposit.deposit || home?.deposit || 0;
+  const rent = assets.leaseDeposit.monthlyRent || home?.monthlyRent || 0;
+  const blank = (v: number | string | undefined, width: string) => (v ? ` ${typeof v === 'number' ? v.toLocaleString('ko-KR') : v} ` : width);
+  const leased = statement.housingType === '임차(전월세) 주택';
 
   return (
     <>
@@ -28,34 +37,24 @@ export const WrittenStatementFormD5105: React.FC<CourtFormProps> = ({ data, isEd
           <h3 className="font-bold mb-2">2. 과거 경력 (최근 경력부터 기재하여 주십시오.)</h3>
           <table className="w-full border-collapse border border-black text-[14px] text-center">
             <tbody>
-              <tr>
-                <td className="border border-black font-semibold p-2 w-[15%]">기간</td>
-                <td className="border border-black p-2 text-left" colSpan={5}>
-                  년    월    일부터          현재까지 (자영, 근무)
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black font-semibold p-2">업종</td>
-                <td className="border border-black p-2 w-[20%]"></td>
-                <td className="border border-black font-semibold p-2 w-[15%]">직장명</td>
-                <td className="border border-black p-2 w-[20%]"></td>
-                <td className="border border-black font-semibold p-2 w-[10%]">직위</td>
-                <td className="border border-black p-2 w-[20%]"></td>
-              </tr>
-              <tr>
-                <td className="border border-black font-semibold p-2 w-[15%]">기간</td>
-                <td className="border border-black p-2 text-left" colSpan={5}>
-                  년    월    일부터          년    월    일까지 (자영, 근무)
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black font-semibold p-2">업종</td>
-                <td className="border border-black p-2"></td>
-                <td className="border border-black font-semibold p-2">직장명</td>
-                <td className="border border-black p-2"></td>
-                <td className="border border-black font-semibold p-2">직위</td>
-                <td className="border border-black p-2"></td>
-              </tr>
+              {jobs.map((job, i) => (
+                <React.Fragment key={i}>
+                  <tr>
+                    <td className="border border-black font-semibold p-2 w-[15%]">기간</td>
+                    <td className="border border-black p-2 text-left" colSpan={5}>
+                      {job.period ? `${job.period} (자영, 근무)` : i === 0 ? '년    월    일부터          현재까지 (자영, 근무)' : '년    월    일부터          년    월    일까지 (자영, 근무)'}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="border border-black font-semibold p-2">업종</td>
+                    <td className="border border-black p-2 w-[20%]"></td>
+                    <td className="border border-black font-semibold p-2 w-[15%]">직장명</td>
+                    <td className="border border-black p-2 w-[20%]">{job.company}</td>
+                    <td className="border border-black font-semibold p-2 w-[10%]">직위</td>
+                    <td className="border border-black p-2 w-[20%]">{job.position}</td>
+                  </tr>
+                </React.Fragment>
+              ))}
             </tbody>
           </table>
         </div>
@@ -84,15 +83,14 @@ export const WrittenStatementFormD5105: React.FC<CourtFormProps> = ({ data, isEd
                 {statement.housingType === '신청인 소유' ? '☑' : '☐'} ㉠ 신청인 소유의 주택
               </td>
               <td className="border border-black p-2" rowSpan={6}>
-                {statement.housingDetail || (
-                  <div className="leading-loose">
-                    임대보증금 (               원)<br/>
-                    임대료 (월          원), 연체액 (             원)<br/>
-                    임차인 성명 (                 )<br/>
-                    소유자 성명 (                 )<br/>
-                    신청인과의 관계 (             )
-                  </div>
-                )}
+                <div className="leading-loose">
+                  임대보증금 ({blank(leased ? deposit : 0, '               ')}원)<br/>
+                  임대료 (월{blank(leased ? rent : 0, '          ')}원), 연체액 (             원)<br/>
+                  임차인 성명 (                 )<br/>
+                  소유자 성명 ({blank(leased ? '' : home?.ownerName, '                 ')})<br/>
+                  신청인과의 관계 ({blank(home?.ownerRelation, '             ')})
+                  {statement.housingDetail ? <><br/>{statement.housingDetail}</> : null}
+                </div>
               </td>
             </tr>
             <tr>

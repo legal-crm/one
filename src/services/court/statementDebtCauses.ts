@@ -47,3 +47,20 @@ export function normalizeDebtCauses(list: unknown): StatementDebtCause[] {
   arr.forEach(v => out.add(normalizeDebtCause(String(v)) ?? '기타'));
   return STATEMENT_DEBT_CAUSES.filter(c => out.has(c));
 }
+
+/** 의뢰인 진술 키워드에 든 낱말 → 선택지 */
+const CAUSE_WORDS: Partial<Record<StatementDebtCause, string[]>> = {
+  '생활비 부족': ['생활비'],
+  '병원비 과다지출': ['의료', '병원'],
+  '교육비 과다지출': ['교육'],
+  '음식, 음주, 여흥, 도박 또는 취미활동': ['도박', '음주', '유흥', '취미'],
+  '점포 운영의 실패': ['점포', '사업', '자영'],
+  '주식 투자 실패': ['주식', '코인', '가상', '투자'],
+  '사기 피해': ['사기'],
+  '타인(친지, 친구 등)의 채무보증': ['보증'],
+};
+
+export function debtCausesFromKeywords(keywords: unknown): StatementDebtCause[] {
+  const text = (Array.isArray(keywords) ? keywords : []).join(' ');
+  return STATEMENT_DEBT_CAUSES.filter(c => (CAUSE_WORDS[c] || []).some(w => text.includes(w)));
+}

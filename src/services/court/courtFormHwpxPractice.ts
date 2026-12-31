@@ -11,6 +11,7 @@
 //  만들지 않는 것: 개인회생취하서·취하허가신청서·절차폐지신청서 파일은 실제로 민사 '소취하서'(취하서) 양식이고,
 //  '파산금지명령신청서' 파일은 개인회생 금지명령 양식이라 채우지 않는다(서식 허브에 설명).
 // ============================================================
+import { fullCaseNo } from './caseNo';
 import type { CourtFilingMasterData } from '../documents/courtFilingEngine';
 import type { HwpxEdit } from './hwpxBuilder';
 
@@ -24,10 +25,7 @@ const ymdDots = (s?: string) => {
 /** 출력한 날 (한국 날짜) */
 export const todayDots = (now = Date.now()) => ymdDots(new Date(now + 9 * 3600 * 1000).toISOString().slice(0, 10));
 const court = (d: CourtFilingMasterData) => (d.court.courtName || '').trim();
-const caseNo = (d: CourtFilingMasterData) => {
-  const c = d.court;
-  return c.caseNumber ? `${c.caseYear || ''}${c.caseType || '개회'}${c.caseNumber}` : '';
-};
+const caseNo = (d: CourtFilingMasterData) => fullCaseNo(d.court);
 const lawyerName = (d: CourtFilingMasterData) => (d.lawyer?.lawyerName || '').replace(/\s*변호사$/, '').trim();
 const courtTo = (d: CourtFilingMasterData, orig: string, lead = '') => (court(d) ? `${lead}${court(d)} 귀중` : orig);
 

@@ -21,8 +21,6 @@ import ModalPortal from '../../common/ModalPortal';
 import type { ConsultRequest, CrmClientExtension } from '../../../types';
 import { 
   buildCourtFilingMasterData, 
-  recalculateMasterData,
-  switchEvidenceJurisdiction,
   type CourtFilingMasterData 
 } from '../../../services/documents/courtFilingEngine';
 import {
@@ -31,67 +29,16 @@ import {
   getFieldDef,
   type CourtDocTabKey,
 } from '../../../services/documents/courtFieldRegistry';
-import { 
-  SummaryAndUrgentNoticeDoc,
-  PetitionCoverDoc,
-  PetitionBodyDoc,
-  CreditorListDoc,
-  AssetInventoryDoc,
-  IncomeExpenseDoc,
-  MonthlyIncomeLedgerDoc,
-  WrittenStatementDoc,
-  RepaymentPlanStandardDoc,
-  ProhibitionOrderDoc,
-  StayOrderDoc,
-  EvidenceSubmissionListDoc,
-  PowerOfAttorneyAndPledgeDoc
-} from './CourtFilingDocTemplates';
+
 import CourtFilingInputSidebar, { type CourtFilingInputSidebarHandle } from './CourtFilingInputSidebar';
 import { useCourtEditorHotkeys } from './useCourtEditorHotkeys';
-import { exportCourtPagesToPdf } from '../../../services/documents/courtPdfExportService';
+import { wrapCourtFormHtml, courtCompactCss } from './courtPdfHtml';
+import { renderTextPdf, downloadPdfBytes } from '../../../services/court/courtPdfService';
+import { extractCourtDraft, applyCourtDraft } from '../../../services/documents/courtFilingDraft';
+import { buildFilledCourtForm, type FilledFormCode } from '../../../services/court/courtFormHwpx';
+import { downloadBlob } from '../../../services/court/hwpxBuilder';
 import BatchFilingPackagingModal from '../filing/BatchFilingPackagingModal';
 import { isBankruptcyCaseType } from '../../../services/cases/caseTypeOf';
-import { downloadFilledHwpx, HWPX_TEMPLATE_CATALOG } from '../../../services/court/hwpxTemplateEngine';
-import { mapMasterDataToHwpxFields, type CourtFormType } from '../../../services/court/hwpxFieldMapper';
-
-/**
- * 편집기에서 사용자가 직접 입력한 값 묶음.
- * CRM 원본(채권자 등)은 매번 새로 만들고, 사용자가 입력한 인적사항·일정은 이 초안으로 덮어쓴다.
- */
-type CourtFilingDraft = Pick<CourtFilingMasterData, 'debtor' | 'lawyer' | 'court' | 'statement' | 'trusteeAccount'> & {
-  repaymentSummary?: Partial<CourtFilingMasterData['repaymentSummary']>;
-  courtJurisdiction?: CourtFilingMasterData['courtJurisdiction'];
-};
-
-const DRAFT_SUMMARY_KEYS = [
-  'monthlyNetIncome', 'householdSize', 'medianIncomeAmount', 'medianIncomeRatio',
-  'monthlyLivingCost', 'additionalLivingCost', 'repaymentMonths',
-] as const;
-
-function extractDraft(d: CourtFilingMasterData): CourtFilingDraft {
-  const summary: Partial<CourtFilingMasterData['repaymentSummary']> = {};
-  DRAFT_SUMMARY_KEYS.forEach(k => { (summary as Record<string, unknown>)[k] = d.repaymentSummary[k]; });
-  return {
-    debtor: d.debtor, lawyer: d.lawyer, court: d.court, statement: d.statement,
-    trusteeAccount: d.trusteeAccount, repaymentSummary: summary, courtJurisdiction: d.courtJurisdiction,
-  };
-}
-
-function applyDraft(base: CourtFilingMasterData, draft?: Partial<CourtFilingDraft> | null): CourtFilingMasterData {
-  if (!draft || typeof draft !== 'object') return base;
-  const jurisdiction = draft.courtJurisdiction ?? base.courtJurisdiction;
-  return recalculateMasterData({
-    ...base,
-    courtJurisdiction: jurisdiction,
-    evidenceList: jurisdiction !== base.courtJurisdiction ? switchEvidenceJurisdiction(base.evidenceList, jurisdiction) : base.evidenceList,
-    debtor: { ...base.debtor, ...(draft.debtor || {}) },
-    lawyer: { ...base.lawyer, ...(draft.lawyer || {}) },
-    court: { ...base.court, ...(draft.court || {}) },
-    statement: { ...base.statement, ...(draft.statement || {}) },
-    trusteeAccount: { ...base.trusteeAccount, ...(draft.trusteeAccount || {}) },
-    repaymentSummary: { ...base.repaymentSummary, ...(draft.repaymentSummary || {}) },
-  });
-}
 
 // ── 법원 원본 1:1 양식 컴포넌트 (HWPX 파싱 기반) ──
 import { PetitionFormD5100 } from './forms/PetitionFormD5100';
@@ -174,7 +121,7 @@ function CourtDocSuiteViewerModalInner({
   // 데이터 바인딩 (CRM 원본 + 이전에 저장한 편집 초안)
   const [masterData, setMasterData] = useState<CourtFilingMasterData>(() => {
     const base = buildCourtFilingMasterData(clientRequest, crmExt, activeLawyerName);
-    return applyDraft(base, (crmExt?.courtCase as Record<string, any> | undefined)?.courtFilingDraft);
+    return applyCourtDraft(base, (crmExt?.courtCase as Record<string, any> | undefined)?.courtFilingDraft);
   });
 
   const [activeTab, setActiveTab] = useState<DocTabId>(resolveInitialTab);
@@ -301,7 +248,7 @@ function CourtDocSuiteViewerModalInner({
             serviceAddress: masterData.debtor.serviceAddress,
             refundBank: masterData.debtor.refundBank,
             refundAccount: masterData.debtor.refundAccount,
-            courtFilingDraft: extractDraft(masterData),
+            courtFilingDraft: extractCourtDraft(masterData),
           },
           repaymentPlan: {
             ...prevPlan,
@@ -338,62 +285,66 @@ function CourtDocSuiteViewerModalInner({
     window.print();
   };
 
-  // PDF 다운로드 핸들러 (실제 A4 PDF 파일 즉시 생성 및 다운로드)
+  // PDF 다운로드: 화면의 서식(손으로 고친 글 포함)을 서버에서 글자 PDF로 (이전: 그림 PDF, 긴 쪽이 눌림)
   const handleDownloadPdf = async () => {
     if (!printAreaRef.current) return;
+    setIsGeneratingPdf(true);
     try {
-      setIsGeneratingPdf(true);
-      const currentTabObj = horizontalTabs.find(t => t.id === activeTab);
-      const tabLabel = currentTabObj?.label || '법원서식';
-      const defaultName = `[${tabLabel}]_${masterData.debtor.name || '신청인'}_${masterData.court.caseNumber || '개인회생'}.pdf`;
-
-      toast.info(`'${tabLabel}' A4 PDF를 생성 중입니다...`);
-      await exportCourtPagesToPdf(printAreaRef.current, defaultName, {
-        scale: 2,
-      });
-      toast.success(`'${defaultName}' PDF 다운로드가 완료되었습니다.`);
-    } catch (err: any) {
+      const tabLabel = horizontalTabs.find(t => t.id === activeTab)?.label || '법원서식';
+      const fileName = `[${tabLabel}]_${masterData.debtor.name || '신청인'}_${masterData.court.caseNumber || '개인회생'}.pdf`.replace(/[\\/:*?"<>|]+/g, '_');
+      const result = await renderTextPdf(wrapCourtFormHtml(printAreaRef.current.innerHTML, fileName), { title: tabLabel });
+      if (result.ok === false) {
+        // 서버가 안 되면 알리고 인쇄 창을 연다 ('PDF로 저장'도 글자 검색이 되는 PDF)
+        toast.error(`${result.message} 인쇄 창을 열게요.`);
+        window.setTimeout(() => window.print(), 300);
+        return;
+      }
+      downloadPdfBytes(result.bytes, fileName);
+      toast.success(`'${fileName}' PDF를 내려받았어요.`);
+    } catch (err) {
       console.error('PDF export error:', err);
-      toast.error('PDF 자동 생성 중 오류가 발생하여 인쇄 대화상자로 전환합니다.');
-      setTimeout(() => window.print(), 300);
+      toast.error('PDF를 만들지 못했어요. 인쇄 창에서 PDF로 저장해 주세요.');
+      window.setTimeout(() => window.print(), 300);
     } finally {
       setIsGeneratingPdf(false);
     }
   };
 
-  // 법원 양식 다운로드 핸들러 — 법원 원본 양식(HWP)을 다운로드 (HWPX 시 자동 바인딩)
+  // 법원 양식(HWPX): 사건 데이터를 채운 원본 양식 (이전: 빈 HWP 파일을 내려줬다)
   const handleDownloadHwpx = async () => {
-    // 현재 활성 탭에 해당하는 대법원 공식 전산양식 D-Code 매핑
-    const tabToFormCode: Record<string, CourtFormType> = {
-      'PETITION_COVER': 'D5100',
-      'PETITION_BODY': 'D5100',
-      'CREDITOR_LIST': 'D5106',
-      'ASSET_LIST': 'D5101',
-      'INCOME_EXPENSE': 'D5103',
-      'MONTHLY_LEDGER': 'D5103',
-      'STATEMENT': 'D5105',
-      'REPAYMENT_PLAN': 'D5110',
-      'REPAYMENT_SCHEDULE': 'D5110',
-      'PROHIBITION_ORDER': 'D5114',
-      'STAY_ORDER': 'D5113',
+    const tabToFormCode: Partial<Record<DocTabId, FilledFormCode>> = {
+      PETITION_COVER: 'D5100',
+      PETITION_BODY: 'D5100',
+      STATEMENT: 'D5105',
+      CREDITOR_LIST: 'D5106',
+      ANNEX_DOCS: 'D5106',
+      ASSET_LIST: 'D5101',
+      INCOME_EXPENSE: 'D5103',
+      REPAYMENT_PLAN: 'D5110',
+      REPAYMENT_SCHEDULE: 'D5110',
+      POWER_OF_ATTORNEY: 'POA',
+      SERVICE_REPORT: 'SVC',
+      PROHIBITION_ORDER: 'D5114',
+      STAY_ORDER: 'D5113',
     };
-
-    const formCode = tabToFormCode[activeTab];
-    if (!formCode) {
-      toast.info('이 서식은 법원 양식 다운로드를 지원하지 않습니다. PDF 인쇄를 이용해 주세요.');
+    const code = tabToFormCode[activeTab];
+    if (!code) {
+      toast.info(activeTab === 'ALL' ? '여러 서식을 한 번에 받으려면 \'전자소송 묶음 PDF\' 창의 HWPX 묶음을 쓰세요.' : '이 서식은 법원 HWPX 양식이 없어요. 단일 PDF를 이용해 주세요.');
       return;
     }
-
-    const template = HWPX_TEMPLATE_CATALOG.find(t => t.formCode === formCode);
-    if (!template) {
-      toast.error('해당 양식의 법원 템플릿을 찾을 수 없습니다.');
-      return;
+    try {
+      const r = await buildFilledCourtForm(code, masterData, masterData.debtor.residentNumber);
+      if (r.ok === false) {
+        toast.error(r.issues.map(i => i.message).join(' '));
+        return;
+      }
+      downloadBlob(new Blob([r.bytes as unknown as BlobPart], { type: 'application/hwp+zip' }), r.fileName);
+      if (r.warns.length) toast.warning(r.warns.map(w => w.message).join(' '), { duration: 8000 });
+      else toast.success('법원 양식 HWPX를 내려받았어요. 한글에서 열어 확인하세요.');
+    } catch (err) {
+      console.error('HWPX export error:', err);
+      toast.error('HWPX를 만들지 못했어요.');
     }
-
-    const fieldData = mapMasterDataToHwpxFields(masterData, formCode);
-    const ext = template.templatePath.split('.').pop() || 'hwp';
-    const fileName = `[${formCode}]_${template.title}_${masterData.debtor.name}.${ext}`;
-    await downloadFilledHwpx(template.templatePath, fieldData, fileName);
   };
 
   // 첨부 서류·부채증명서를 접수 순서로 묶는 것은 패키징 창이 맡는다
@@ -495,7 +446,10 @@ function CourtDocSuiteViewerModalInner({
           /* 2. 브라우저 인쇄 기본 여백 0 초기화 (법원 서식 A4 내부 여백과 이중 중첩 방지) */
           @page {
             size: A4 portrait;
-            margin: 0 !important;
+            margin: 22mm 0 18mm 0;
+          }
+          @page court-cover {
+            margin: 0;
           }
 
           /* 3. 모달 컨테이너 풀스크린 fixed/overflow 해제하여 일반 A4 문서 흐름으로 전환 */
@@ -577,20 +531,29 @@ function CourtDocSuiteViewerModalInner({
             color: #000000 !important;
             width: 210mm !important;
             max-width: 210mm !important;
-            min-height: 297mm !important;
+            min-height: 0 !important;
+            padding-top: 0 !important;
+            padding-bottom: 0 !important;
             margin: 0 auto !important;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
-            page-break-inside: avoid;
-            break-inside: avoid;
+            
+            
           }
 
+          /* 표지는 한 쪽 전체를 쓴다 */
+          .court-page.court-cover {
+            page: court-cover;
+            height: 296mm !important;
+            padding: 26mm 22mm 22mm !important;
+          }
           /* 마지막 페이지 뒤 불필요한 공백 페이지 생성 방지 */
           .court-page:last-child {
             page-break-after: avoid !important;
             break-after: avoid !important;
           }
 
+          ${courtCompactCss('.court-suite-canvas')}
           /* 타이핑 커서/선택 테두리 제거 */
           [contenteditable] {
             outline: none !important;
@@ -673,7 +636,7 @@ function CourtDocSuiteViewerModalInner({
             onClick={handleDownloadPdf}
             disabled={isGeneratingPdf}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 rounded-lg text-xs font-semibold text-white shadow-sm transition"
-            title="현재 서식을 고해상도 A4 규격 PDF 파일로 즉시 다운로드"
+            title="화면의 서식을 글자 검색이 되는 PDF로 내려받기"
           >
             <Download className="w-3.5 h-3.5" />
             <span>{isGeneratingPdf ? 'PDF 생성 중...' : '단일 PDF'}</span>
@@ -682,7 +645,7 @@ function CourtDocSuiteViewerModalInner({
           <button
             onClick={handleDownloadHwpx}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-600 hover:bg-amber-500 rounded-lg text-xs font-bold text-white shadow-sm transition whitespace-nowrap"
-            title="법원 공식 HWPX 양식에 CRM 데이터를 자동 주입하여 다운로드 — ecfs.scourt.go.kr에 그대로 업로드 가능"
+            title="법원 양식(HWPX)에 사건 데이터를 채워 내려받기. 한글에서 확인한 뒤 PDF로 저장해 올려요"
           >
             <FileText className="w-3.5 h-3.5" />
             <span>HWPX 법원양식</span>

@@ -27,13 +27,13 @@ export const PowerOfAttorneyForm: React.FC<CourtFormProps> = ({ data }) => {
       {/* 인적사항 — 법원 원본: 테이블 없이 단순 텍스트 */}
       <div className="mb-8 space-y-1">
         <p>
-          <span className="tracking-[0.5em]">성      명</span>: <F k="debtor.name">{debtor?.name || ''}</F>
+          <span className="tracking-[0.5em]">성      명</span>: {lawyer?.firmName ? <><F k="lawyer.firmName">{lawyer.firmName}</F>{' '}</> : null}변호사 <F k="lawyer.lawyerName">{(lawyer?.lawyerName || '').replace(/\s*변호사$/, '')}</F>
         </p>
         <p>
-          <span className="tracking-[0.5em]">주      소</span>: <F k="debtor.currentAddress">{debtor?.currentAddress || ''}</F>
+          <span className="tracking-[0.5em]">주      소</span>: <F k="lawyer.address">{lawyer?.address || ''}</F>
         </p>
         <p>
-          주민등록번호: <F k="debtor.residentNumber">{debtor?.residentNumber || ''}</F>
+          주민등록번호:
         </p>
       </div>
 
@@ -54,7 +54,7 @@ export const PowerOfAttorneyForm: React.FC<CourtFormProps> = ({ data }) => {
           신청인 (<F k="debtor.name">{debtor?.name || ''}</F>)
         </p>
         <p className="ml-4">
-          (<F k="lawyer.firmName">{lawyer?.firmName || ''}</F> <F k="lawyer.lawyerName">{lawyer?.lawyerName || ''}</F> 변호사)
+          (                              )
         </p>
       </div>
 
@@ -71,7 +71,7 @@ export const PowerOfAttorneyForm: React.FC<CourtFormProps> = ({ data }) => {
       <div className="space-y-1">
         <p className="ml-16">
           <span className="underline tracking-[0.3em]">위 임 인</span>
-          {'                    '}(서명 또는 날인)
+          {'     '}<F k="debtor.name">{debtor?.name || ''}</F>{'     '}(서명 또는 날인)
         </p>
         <p className="ml-16">
           <span className="tracking-[0.5em]">주      소</span>{'  '}<F k="debtor.currentAddress">{debtor?.currentAddress || ''}</F>

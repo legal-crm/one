@@ -18,6 +18,18 @@ export const SECURED_RIGHT_LABEL: Record<NonNullable<RepaymentCreditor['securedR
 
 const COLLATERAL_LABEL: Record<string, string> = { REAL_ESTATE: '부동산', VEHICLE: '자동차', LEASE_DEPOSIT: '임차보증금', OTHER: '기타' };
 
+/** 채권자목록 '담보내용' 칸: 담보권 종류 · 목적물 · 순위 (이전: REAL_ESTATE 같은 내부 값이 그대로 찍혔다) */
+export function securedSummary(c: RepaymentCreditor): string {
+  if (!c.isSecured) return '없음';
+  const parts = [
+    c.securedRightType ? SECURED_RIGHT_LABEL[c.securedRightType] : '',
+    c.securedCollateralType ? COLLATERAL_LABEL[c.securedCollateralType] : '',
+    c.collateralDescription || '',
+    c.securedRank || '',
+  ].filter(Boolean);
+  return parts.length ? parts.join(' · ') : '담보 있음';
+}
+
 const num = (c: RepaymentCreditor) => String(c.creditorNumber ?? '');
 const nameOf = (c: RepaymentCreditor) => String(c.name || (c as any).creditorName || '');
 const principalOf = (c: RepaymentCreditor) => Number((c as any).principal ?? (c as any).currentPrincipal ?? 0) || 0;
