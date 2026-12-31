@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-10-31T21:39:57.420Z",
+  "generatedAt": "2026-12-31T15:52:03.654Z",
   "origin": "https://mykim.kr",
   "counts": {
-    "pages": 33,
-    "indexable": 32,
-    "guides": 12,
+    "pages": 34,
+    "indexable": 33,
+    "guides": 13,
     "articles": 8,
-    "rssItems": 20,
+    "rssItems": 21,
     "pagesWithIssues": 8
   },
   "pages": [
@@ -427,6 +427,32 @@
       "hash": "9392b9c1f96757c3",
       "issues": [],
       "lastmod": "2026-10-31"
+    },
+    {
+      "file": "guide/debt-certificate.html",
+      "url": "https://mykim.kr/guide/debt-certificate.html",
+      "title": "통합 부채증명서 발급 방법과 주의할 점 (2026년 12월 시행) | my김변",
+      "titleLength": 43,
+      "description": "개인회생·파산에 필요한 부채증명서를 마이데이터에서 한 번에 발급받는 통합 부채증명서. 무료 조회와 5,000원 발급의 차이, 발급 순서, 30분·24시간 제한, 통합에 안 들어가는 채무를 정리합니다.",
+      "descriptionLength": 111,
+      "canonical": "https://mykim.kr/guide/debt-certificate.html",
+      "noindex": false,
+      "h1Count": 1,
+      "ogImage": "https://mykim.kr/mykim_logo.png",
+      "jsonLdTypes": [
+        "Answer",
+        "BreadcrumbList",
+        "FAQPage",
+        "ListItem",
+        "Question"
+      ],
+      "jsonLdValid": true,
+      "datePublished": "",
+      "dateModified": "",
+      "section": "guide",
+      "hash": "8b3ab76236b3c9f8",
+      "issues": [],
+      "lastmod": "2026-12-31"
     },
     {
       "file": "guide/debt-management.html",
