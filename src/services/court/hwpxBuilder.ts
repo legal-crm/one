@@ -17,6 +17,10 @@ export type HwpxEdit =
   /** anchor 글 조각에서 offset 칸 떨어진 조각(밑줄 빈칸)을 바꾼다 */
   | { kind: 'blank'; anchor: string; offset: number; text: string; label?: string }
   | { kind: 'rows'; table: number; templateRow: number; rows: string[][]; label?: string }
+  /** find 글 조각이 있는 문단을 lines 수만큼 복제해 한 줄씩 넣고, 바로 뒤의 빈 문단을 최대 dropBlankAfter 개 지운다. paraPr: 넣은 문단의 문단 모양(header.xml id) */
+  | { kind: 'paragraphs'; find: string; lines: string[]; dropBlankAfter?: number; paraPr?: number; label?: string }
+  /** 글·표·그림이 없는 빈 문단의 문단 모양을 바꾼다. 줄 간격을 좁혀 한 쪽에 맞출 때 쓴다 (표 없는 양식용) */
+  | { kind: 'blankParaPr'; paraPr: number; label?: string }
   /** n번째 표가 든 문단을 times번 복제해 바로 뒤에 넣는다 (채권자가 양식 칸보다 많을 때). 복제한 표는 n+1, n+2… 번째 표가 된다 */
   | { kind: 'cloneTable'; table: number; times: number; label?: string };
 
@@ -138,6 +142,29 @@ function replaceNearRun(xml: string, anchor: string, offset: number, text: strin
   return { xml: xml.slice(0, target.index) + next + xml.slice(target.index + target[0].length), ok: true };
 }
 
+/** 안에 다른 문단이 없는 문단 (표를 감싼 바깥 문단은 잡히지 않는다) */
+const INNER_PARA = /<hp:p\b(?:(?!<hp:p\b)[\s\S])*?<\/hp:p>/g;
+const isBlankPara = (p: string) => !/<hp:t[\s>]|<hp:tbl|<hp:pic|<hp:ctrl|<hp:secPr/.test(p);
+const withParaPr = (p: string, paraPr: number) => p.replace(/(<hp:p\b[^>]*\bparaPrIDRef=")\d+(")/, `$1${paraPr}$2`);
+
+/** paragraphs 편집: 표 밖 문단 하나를 줄 수만큼 복제 */
+function replaceParagraph(xml: string, find: string, lines: string[], dropBlankAfter: number, paraPr?: number): { xml: string; ok: boolean } {
+  const paras = [...xml.matchAll(INNER_PARA)];
+  const at = paras.findIndex(p => [...p[0].matchAll(T_RUN)].some(r => plainOf(r[2]) === find));
+  const target = at >= 0 ? paras[at] : undefined;
+  if (!target || target.index === undefined) return { xml, ok: false };
+  const base = paraPr === undefined ? target[0] : withParaPr(target[0], paraPr);
+  const copies = lines.map(line => base.replace(T_RUN, (w, attrs = '', inner) => (plainOf(inner) === find ? `<hp:t${attrs}>${escapeXml(line)}</hp:t>` : w))).join('');
+  let end = target.index + target[0].length;
+  // 늘어난 줄만큼 뒤의 빈 줄을 지워 한 쪽을 지킨다
+  for (let i = 1; i <= dropBlankAfter; i++) {
+    const next = paras[at + i];
+    if (!next || next.index !== end || !isBlankPara(next[0])) break;
+    end += next[0].length;
+  }
+  return { xml: xml.slice(0, target.index) + copies + xml.slice(end), ok: true };
+}
+
 /** 표의 견본 행(templateRow)을 rows 수만큼 복제해 칸마다 값을 넣고, 아래 행 번호를 민다 */
 function expandRows(tbl: string, templateRow: number, rows: string[][]): { tbl: string; ok: boolean } {
   const trRe = /<hp:tr\b[\s\S]*?<\/hp:tr>/g;
@@ -218,6 +245,23 @@ export function applyEditsToSection(xml: string, edits: HwpxEdit[]): { xml: stri
       if (r.count === 0) missing.push(e.label || e.find.trim());
       xml = r.xml;
       applied += r.count;
+      continue;
+    }
+    if (e.kind === 'paragraphs') {
+      const r = replaceParagraph(xml, e.find, e.lines, e.dropBlankAfter ?? 0, e.paraPr);
+      if (!r.ok) missing.push(e.label || e.find.trim());
+      else { xml = r.xml; applied += 1; }
+      continue;
+    }
+    if (e.kind === 'blankParaPr') {
+      let count = 0;
+      xml = xml.replace(INNER_PARA, (p) => {
+        if (!isBlankPara(p)) return p;
+        count += 1;
+        return withParaPr(p, e.paraPr);
+      });
+      if (count === 0) missing.push(e.label || '빈 문단');
+      applied += count;
       continue;
     }
     if (e.kind === 'blank') {

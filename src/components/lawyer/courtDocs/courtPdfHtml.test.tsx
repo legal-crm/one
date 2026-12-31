@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { renderCourtForms, wrapCourtFormHtml, SLOT_FORMS, type CourtFormKey } from './courtPdfHtml';
 import { buildCourtMaster } from '../../../services/documents/courtFilingDraft';
 import { appCase } from '../../../services/documents/__fixtures__/appCase';
+import { POA_SCOPE_ITEMS } from '../../../services/court/powerOfAttorneyScope';
 
 vi.mock('../../../services/lawyer/officeProfile', () => ({ getOfficeProfile: () => ({ firmName: '', lawyerName: '', address: '', phone: '', fax: '', email: '' }) }));
 
@@ -21,6 +22,28 @@ describe('위임장', () => {
     expect(agent).not.toContain('홍길동');
     expect(principal).toMatch(/위임인홍길동/);
     expect(principal).toContain('900101-1234567');
+  });
+});
+
+describe('위임장 위임 권한', () => {
+  it('특별수권을 포함한 8개 항목이 있고 담보권 실행은 없다', async () => {
+    const t = await textOf(['poa']);
+    for (const item of POA_SCOPE_ITEMS) expect(t).toContain(item.replace(/\s+/g, ''));
+    expect(POA_SCOPE_ITEMS).toHaveLength(8);
+    expect(t).toContain('즉시항고');
+    expect(t).not.toContain('담보권의실행');
+    // 손으로 적던 빈 괄호 줄은 목록이 대신한다
+    expect(t).not.toContain('()');
+  });
+});
+
+describe('채무자 주소', () => {
+  it('위임장·중지명령·금지명령은 한글 파일처럼 주민등록 주소를 쓴다 (현주소와 다를 때)', async () => {
+    for (const key of ['poa', 'stay', 'prohibition'] as CourtFormKey[]) {
+      const t = await textOf([key]);
+      expect(t).toContain('경기시험시1');
+      expect(t).not.toContain('현주소2');
+    }
   });
 });
 

@@ -37,7 +37,7 @@ export const ProhibitionOrderFormD5114: React.FC<CourtFormProps> = ({ data }) =>
         </p>
         <p>
           (<span className="tracking-[0.3em]">채 무 자</span>){'       '}
-          <span className="tracking-[0.3em]">주 소</span>: <F k="debtor.currentAddress">{debtor?.currentAddress || ''}</F>
+          <span className="tracking-[0.3em]">주 소</span>: <F k="debtor.residentAddress">{debtor?.residentAddress || debtor?.currentAddress || ''}</F>
         </p>
       </div>
 

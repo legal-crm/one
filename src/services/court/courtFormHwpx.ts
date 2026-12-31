@@ -12,6 +12,7 @@ import { basisWithDate, dotDate, headerBaseDate } from '../debt/debtLedgerRules'
 import type { HwpxEdit } from './hwpxBuilder';
 import { buildHwpx, fetchTemplate } from './hwpxBuilder';
 import { guard, runGuard, RRN_RE, type GuardIssue } from './courtDocGuard';
+import { POA_SCOPE_LINES } from './powerOfAttorneyScope';
 import { d5101, d5103, d5105 } from './courtFormHwpxAttachments';
 import { bankruptcyDischargeOnly, bankruptcyPetition, d5108, d5109, d5116, d5122, discharge, exemptAssetRows, svc } from './courtFormHwpxMore';
 import { certRequest, d5120, d5121, payCertRequest, recordRequest, smsBankruptcy, smsRehab } from './courtFormHwpxPractice';
@@ -373,19 +374,38 @@ function stayOrBan(d: CourtFilingMasterData, rrn: string, kind: 'D5113' | 'D5114
   return edits;
 }
 
+/** 글 폭: 한글·한자·전각 글자는 2, 그 밖(숫자·영문·공백·기호)은 1 */
+const textWidth = (s: string) => [...s].reduce((n, ch) => n + (/[ㄱ-ㆎ가-힣一-鿿！-｠]/.test(ch) ? 2 : 1), 0);
+
+/**
+ * 한 줄(max 폭)을 넘는 주소는 뜻 단위(쉼표 → 괄호 앞 → 띄어쓰기)에서 나누고, 다음 줄을 공백 indent 칸 들여 주소 칸에 맞춘다.
+ * 그냥 두면 한글이 아무 데서나 꺾어 왼쪽 끝에서 이어진다
+ */
+function wrapAddress(address: string, max: number, indent: number): string {
+  if (textWidth(address) <= max) return address;
+  const cut = [/, /g, / (?=\()/g, / /g]
+    .map(re => [...address.matchAll(re)].map(m => m.index! + m[0].trimEnd().length).filter(i => textWidth(address.slice(0, i)) <= max).pop())
+    .find(i => i !== undefined);
+  return cut === undefined ? address : `${address.slice(0, cut)}\n${' '.repeat(indent)}${address.slice(cut).trim()}`;
+}
+
 // ── 위임장 ──
 function poa(d: CourtFilingMasterData, rrn: string): HwpxEdit[] {
   const n = caseNo(d);
   return [
     { kind: 'text', label: '수임인 성명', find: '  성        명:', replace: `  성        명: ${d.lawyer.firmName ? `${d.lawyer.firmName} ` : ''}변호사 ${d.lawyer.lawyerName || ''}` },
-    { kind: 'text', label: '수임인 주소', find: '  주        소:', replace: `  주        소: ${d.lawyer.address || ''}` },
+    { kind: 'text', label: '수임인 주소', find: '  주        소:', replace: `  주        소: ${wrapAddress(d.lawyer.address || '', 68, 16)}` },
     { kind: 'text', label: '사건번호', find: ' (20  개회        )               ', replace: n ? ` (${n})               ` : ' (20  개회        )               ' },
     { kind: 'text', label: '신청인', find: '             신청인 (                      ) ', replace: `             신청인 ( ${d.debtor.name} ) ` },
     { kind: 'text', label: '작성일', find: '20  .    .    .', replace: ymdDots(d.court.applicationDate) || today() },
     { kind: 'text', label: '위임인', find: '      위   임   인                      (서명 또는 날인)            ', replace: `      위   임   인   ${d.debtor.name}   (서명 또는 날인)            ` },
-    { kind: 'text', label: '위임인 주소', find: '      주        소', replace: `      주        소   ${d.debtor.residentAddress || d.debtor.currentAddress || ''}` },
+    { kind: 'text', label: '위임인 주소', find: '      주        소', replace: `      주        소   ${wrapAddress(d.debtor.residentAddress || d.debtor.currentAddress || '', 50, 36)}` },
     { kind: 'text', label: '위임인 주민등록번호', find: '      주민등록번호', replace: `      주민등록번호   ${rrnFmt(rrn)}` },
     { kind: 'text', label: '관할 법원', find: '법원 귀중', replace: court(d) ? `${court(d)} 귀중` : '법원 귀중' },
+    // 위임사항 아래 빈 괄호 줄 → 위임 권한 목록 (화면 서식과 같은 문구)
+    // 한 쪽을 지키려고 목록은 줄 간격 160%(paraPr 9), 빈 줄은 90%(paraPr 2). 글자 크기는 그대로
+    { kind: 'paragraphs', label: '위임 권한', find: '              (                                                                      )', lines: ['      위임 권한', ...POA_SCOPE_LINES.map(l => `      ${l}`)], dropBlankAfter: 3, paraPr: 9 },
+    { kind: 'blankParaPr', label: '빈 줄 간격', paraPr: 2 },
   ];
 }
 

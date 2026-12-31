@@ -1,4 +1,5 @@
 
+import { POA_SCOPE_LINES } from '../../../../services/court/powerOfAttorneyScope';
 import type { CourtFilingMasterData } from '../../../../services/documents/courtFilingEngine';
 import { F } from './CourtField';
 
@@ -53,9 +54,12 @@ export const PowerOfAttorneyForm: React.FC<CourtFormProps> = ({ data }) => {
         <p className="ml-12">
           신청인 (<F k="debtor.name">{debtor?.name || ''}</F>)
         </p>
-        <p className="ml-4">
-          (                              )
-        </p>
+      </div>
+
+      {/* 위임 권한 (특별수권 포함, 화면·묶음 PDF·HWPX 같은 문구) */}
+      <div className="mb-4 border border-black p-4 text-[14px]">
+        <p className="font-bold mb-1">위임 권한</p>
+        {POA_SCOPE_LINES.map(line => <p key={line}>{line}</p>)}
       </div>
 
       {/* 첨부 */}
@@ -74,7 +78,7 @@ export const PowerOfAttorneyForm: React.FC<CourtFormProps> = ({ data }) => {
           {'     '}<F k="debtor.name">{debtor?.name || ''}</F>{'     '}(서명 또는 날인)
         </p>
         <p className="ml-16">
-          <span className="tracking-[0.5em]">주      소</span>{'  '}<F k="debtor.currentAddress">{debtor?.currentAddress || ''}</F>
+          <span className="tracking-[0.5em]">주      소</span>{'  '}<F k="debtor.residentAddress">{debtor?.residentAddress || debtor?.currentAddress || ''}</F>
         </p>
         <p className="ml-16">
           주민등록번호{'  '}<F k="debtor.residentNumber">{debtor?.residentNumber || ''}</F>
