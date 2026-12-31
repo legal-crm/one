@@ -70,11 +70,11 @@ const DEFAULT_DOC_TEMPLATES: ApplicationDocMasterItem[] = [
     order: 1,
     phase: 1,
     submissionMethod: 'POST_MAIL',
-    name: '인감증명서 (본인발급 2~3부 / 채권사수 + 5부)',
+    name: '인감증명서 (본인발급 2~3부 / 대행 발급 채권사수 + 5부)',
     category: 'REHAB_SALARIED',
     subCategory: 'GOV',
     agency: '주민센터 방문 발급 (대리 불가)',
-    tips: '주민센터 본인 발급 필수. 금융기관 부채증명서 대행 발급 및 법원 전자소송 위임용 (1차 서류 필수).',
+    tips: '주민센터 본인 발급 필수. 부채증명서 대행 발급(통합 부채증명서로 받는 곳은 제외) 및 법원 전자소송 위임용 (1차 서류 필수).',
     isRequired: true,
     isCreditorMultiplier: true,
     isThirdPartyMasking: false

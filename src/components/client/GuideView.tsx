@@ -68,10 +68,10 @@ export default function GuideView({ onNavigate }: GuideViewProps) {
       required: true,
     },
     {
-      title: '채권자별 부채증명서',
-      issuer: '각 채권 금융기관',
+      title: '부채증명서',
+      issuer: '마이데이터 종합포털(통합) / 각 채권 금융기관',
       desc: '원금·이자·담보 여부가 적힌 법원 제출용 부채증명서',
-      tip: '사무소에 따라 발급을 대행해 주기도 해요.',
+      tip: '참여 금융기관은 통합 부채증명서 한 장(5,000원)으로 받을 수 있고, 나머지는 따로 발급해요. 발급하면 카드·계좌가 멈출 수 있어 담당 사무소 안내 뒤에 발급해 주세요.',
       required: true,
     },
     {

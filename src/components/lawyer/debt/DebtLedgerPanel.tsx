@@ -10,9 +10,12 @@ import { useDialog } from '../../common/DialogProvider';
 import {
   ALT_PROOF_LABEL, CATEGORY_LABEL, DOC_TYPES, METHOD_LABEL, SOURCE_LABEL, STATUS_LABEL, UNAVAILABLE_LABEL,
   applyCertificateToCreditors, basisText, checkSum, claimCauseText, claimContentText, duplicateWarnings, interestPart,
-  ledgerComplete, ledgerSummary, reviewFlags, won,
+  ledgerComplete, ledgerSummary, reviewFlags, won, TRACK_REASON_LABEL,
   type AltProof, type CertCategory, type CertMethod, type CertValues, type DebtCertificate, type Tri, type UnavailableReason,
 } from '../../../services/debt/debtLedgerRules';
+import { switchableToIntegrated, trackGroups, type InstitutionOverride } from '../../../services/debt/integratedCert';
+import { loadIntegratedOverride } from '../../../services/debt/integratedCertService';
+import IntegratedCertSection from './IntegratedCertSection';
 import {
   DEBT_LEDGER_CHANGED_EVENT, addDebtCertificates, deleteDebtCertificate, loadAgencyOrders, loadDebtAgencies, loadDebtLedger,
   migrateLegacyDebtOrder, recordAgencyOrder, updateDebtCertificate, type AgencyOrder, type DebtAgency,
@@ -96,6 +99,21 @@ export default function DebtLedgerPanel(p: Props) {
 
   const creditors: RepaymentCreditor[] = (p.crmExt?.repaymentPlan?.creditors || []) as RepaymentCreditor[];
   const summary = useMemo(() => ledgerSummary(rows || [], today), [rows, today]);
+  const groups = useMemo(() => trackGroups(rows || []), [rows]);
+  const [override, setOverride] = useState<InstitutionOverride>({});
+  useEffect(() => { void loadIntegratedOverride().then(setOverride); }, []);
+  const switchable = useMemo(() => switchableToIntegrated(rows || [], override), [rows, override]);
+  const switchToIntegrated = async () => {
+    setBusy(true);
+    let failed = 0;
+    for (const t of switchable) {
+      const r = await updateDebtCertificate(t.id, { method: 'integrated', trackReason: 'listed' });
+      if (r.ok === false) failed += 1;
+    }
+    setBusy(false);
+    if (failed) toast.error(`${failed}곳을 바꾸지 못했어요.`); else toast.success(`${switchable.length}곳을 통합 부채증명서로 바꿨어요.`);
+    void load();
+  };
   const dupes = useMemo(() => duplicateWarnings(rows || []), [rows]);
 
   // ── 후보 모으기 (DC-3): 의뢰인 진술·채권자목록에 있는데 장부에 없는 곳 ──
@@ -238,6 +256,13 @@ export default function DebtLedgerPanel(p: Props) {
             {canEdit && <button type="button" onClick={() => void addOne()} className={`${btn} bg-[#1E3A5F] text-white`}><Plus className="w-3.5 h-3.5" /> 채권자 추가</button>}
           </div>
         </div>
+        {rows.length > 0 && <p className="text-xs font-bold text-slate-800">통합 {groups.integrated}곳 · 개별(대행·사무소) {groups.individual}곳 · 직접 {groups.self}곳</p>}
+        {switchable.length > 0 && canEdit && (
+          <div className="flex flex-wrap items-center gap-2 text-xs bg-blue-50 border border-blue-200 rounded-xl p-2.5">
+            <span className="text-blue-900 flex-1">대행사로 넣은 곳 중 통합 부채증명서로 받을 수 있는 곳 {switchable.length}곳: {switchable.slice(0, 6).map(c => c.creditorName).join(', ')}{switchable.length > 6 ? ' …' : ''}</span>
+            <button type="button" disabled={busy} onClick={() => void switchToIntegrated()} className={`${btn} bg-blue-600 text-white`}>통합으로 바꾸기</button>
+          </div>
+        )}
         <p className="text-xs text-slate-700" aria-live="polite">
           {summary.total}곳 중 받음 {summary.received} · 값 확인 {summary.verified} · 반영 {summary.applied}{summary.unavailable ? ` · 발급 불가 ${summary.unavailable}` : ''}
           {summary.late ? <span className="text-rose-700 font-bold"> · 예정일 지남 {summary.late}</span> : null}
@@ -255,6 +280,8 @@ export default function DebtLedgerPanel(p: Props) {
           <p className="text-xs text-slate-500">대행 의뢰: {orders.slice(0, 3).map(o => `${o.sentOn} ${o.agencyName} ${o.certificateIds.length}곳${o.agencyFee !== undefined ? ` · 대행비 ${won(o.agencyFee)}원` : ''}`).join(' / ')}</p>
         )}
       </div>
+
+      <IntegratedCertSection officeId={officeId} caseKey={caseKey} canEdit={canEdit} rows={rows} onChanged={() => void load()} />
 
       {rows.length === 0 ? (
         <div className="border border-dashed border-slate-200 rounded-2xl p-6 text-center space-y-1">
@@ -295,7 +322,7 @@ function LedgerRow({ row, focused, open, onToggle, canEdit, officeId, caseKey, t
   const save = async (extra: Partial<DebtCertificate> = {}) => {
     setSaving(true);
     const r = await updateDebtCertificate(row.id, {
-      creditorName: d.creditorName, branch: d.branch, method: d.method, requestedOn: d.requestedOn, expectedOn: d.expectedOn, receivedOn: d.receivedOn,
+      creditorName: d.creditorName, branch: d.branch, method: d.method, trackReason: d.trackReason, requestedOn: d.requestedOn, expectedOn: d.expectedOn, receivedOn: d.receivedOn,
       docType: d.docType, values: d.values, category: d.category, attrs: d.attrs, claimedPrincipal: d.claimedPrincipal,
       unavailableReason: d.unavailableReason, altProof: d.altProof, note: d.note, ...extra,
     });
@@ -372,9 +399,10 @@ function LedgerRow({ row, focused, open, onToggle, canEdit, officeId, caseKey, t
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
             <label className="text-xs font-bold text-slate-600 space-y-0.5">채권자<input className={input} disabled={!canEdit} value={d.creditorName} onChange={e => setD(x => ({ ...x, creditorName: e.target.value }))} /></label>
             <label className="text-xs font-bold text-slate-600 space-y-0.5">발급 방법
-              <select className={input} disabled={!canEdit} value={d.method} onChange={e => setD(x => ({ ...x, method: e.target.value as CertMethod }))}>
+              <select className={input} disabled={!canEdit} value={d.method} onChange={e => setD(x => ({ ...x, method: e.target.value as CertMethod, trackReason: 'manual' }))}>
                 {(Object.keys(METHOD_LABEL) as CertMethod[]).map(m => <option key={m} value={m}>{METHOD_LABEL[m]}</option>)}
               </select>
+              {d.trackReason && <span className="block font-normal text-slate-500">{TRACK_REASON_LABEL[d.trackReason]}</span>}
             </label>
             <label className="text-xs font-bold text-slate-600 space-y-0.5">요청일<input type="date" className={input} disabled={!canEdit} value={d.requestedOn || ''} onChange={e => setD(x => ({ ...x, requestedOn: e.target.value || undefined }))} /></label>
             <label className="text-xs font-bold text-slate-600 space-y-0.5">예정일<input type="date" className={input} disabled={!canEdit} value={d.expectedOn || ''} onChange={e => setD(x => ({ ...x, expectedOn: e.target.value || undefined }))} /></label>
@@ -482,6 +510,10 @@ function LedgerRow({ row, focused, open, onToggle, canEdit, officeId, caseKey, t
               )}
               {row.status !== 'unavailable' && <button type="button" disabled={saving} onClick={() => void markUnavailable()} className={`${btn} border border-rose-200 text-rose-700`}>발급 불가로 표시</button>}
               {(row.status === 'verified' || row.status === 'unavailable') && <button type="button" disabled={saving} onClick={() => void save({ status: 'received' })} className={`${btn} border border-slate-200 text-slate-600`}>다시 검수</button>}
+              {row.method === 'integrated' && (row.status === 'pending' || row.status === 'requested' || row.status === 'received') && (
+                <button type="button" disabled={saving} onClick={() => void save({ method: 'agency', trackReason: 'missing_in_integrated', status: 'pending', receivedOn: undefined, integratedId: undefined })}
+                  className={`${btn} border border-slate-200 text-slate-700`}>통합에 안 나옴: 대행으로 바꾸기</button>
+              )}
               {(row.status === 'pending' || row.status === 'requested') && <button type="button" onClick={() => void remove()} className={`${btn} border border-rose-200 text-rose-700`}><Trash2 className="w-3.5 h-3.5" /> 지우기</button>}
             </div>
           )}

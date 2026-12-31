@@ -542,6 +542,7 @@ export function buildContractDraft(data: {
       miscFee: data.courtCosts.miscFee ?? 0,
       debtCertFee: data.courtCosts.debtCertFee ?? 0,
       debtCertUnitFee: data.courtCosts.debtCertUnitFee ?? getDefaultDebtCertUnitFee(),
+      ...(data.courtCosts.debtCertCount !== undefined ? { debtCertCount: data.courtCosts.debtCertCount } : {}),
       deliveryUnitFee: data.courtCosts.deliveryUnitFee ?? DELIVERY_UNIT_FEE_KRW,
       provisionalDeposit: data.courtCosts.provisionalDeposit ?? 0,
       isCustomized: data.courtCosts.isCustomized ?? false,

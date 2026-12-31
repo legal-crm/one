@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { useDialog } from '../../common/DialogProvider';
 import { loadDebtLedger, DEBT_LEDGER_CHANGED_EVENT } from '../../../services/debt/debtLedgerService';
 import type { DebtCertificate } from '../../../services/debt/debtLedgerRules';
+import { dispatchKindsFor } from '../../../services/debt/integratedCert';
 import {
   addDispatch, deletePreparedDispatch, dispatchDocsHtml, hasResidentNumber, loadDispatches, updateDispatch, wrapDispatchHtml,
   DOC_KIND_LABEL, METHOD_LABEL, STATUS_LABEL,
@@ -100,13 +101,15 @@ export default function CreditorDispatchPanel({ officeId, caseKey, debtorName, p
     let done = 0;
     for (const c of (ledger || []).filter(x => selected.has(x.id))) {
       const { reg, input } = docInput(c);
-      const title = `${input.creditorName}_${kinds.map(k => DOC_KIND_LABEL[k].replace(/\s/g, '')).join('_')}`;
-      const pdf = await renderTextPdf(wrapDispatchHtml(dispatchDocsHtml(input, kinds), title), { title, pageNumbers: false });
+      const own = dispatchKindsFor(c.method, kinds);
+      if (own.length === 0) { toast.info(`${c.creditorName}: 통합 부채증명서 대상이라 발급 요청서를 만들지 않아요.`); continue; }
+      const title = `${input.creditorName}_${own.map(k => DOC_KIND_LABEL[k].replace(/\s/g, '')).join('_')}`;
+      const pdf = await renderTextPdf(wrapDispatchHtml(dispatchDocsHtml(input, own), title), { title, pageNumbers: false });
       if (pdf.ok === false) { toast.error(`${c.creditorName}: ${pdf.message}`); continue; }
       const saved = await savePdfBytesToCase({ bytes: pdf.bytes, officeId, caseKey, fileName: `${title}_${localYmd().replace(/-/g, '')}.pdf`, note: '채권자 발송 문서 (NF-4)' });
       if (saved.ok === false) { toast.error(`${c.creditorName}: ${saved.message}`); continue; }
       const rec = await addDispatch(officeId, caseKey, {
-        creditorKey: c.id, creditorName: input.creditorName, registryId: reg?.id || null, docKinds: kinds, method,
+        creditorKey: c.id, creditorName: input.creditorName, registryId: reg?.id || null, docKinds: own, method,
         recipient: method === 'fax' ? (input.creditorFax || '') : (input.creditorAddress || ''), fileId: saved.file.id, filePath: saved.file.storagePath || null, debtCertificateId: c.id,
       });
       if (rec.ok === false) { toast.error(`${c.creditorName}: ${rec.message}`); continue; }
@@ -123,7 +126,9 @@ export default function CreditorDispatchPanel({ officeId, caseKey, debtorName, p
   const bundle = async () => {
     const msg = check(); if (msg) { toast.error(msg); return; }
     setBusy(true);
-    const body = (ledger || []).filter(x => selected.has(x.id)).map(c => dispatchDocsHtml(docInput(c).input, kinds)).join('\n');
+    const body = (ledger || []).filter(x => selected.has(x.id) && dispatchKindsFor(x.method, kinds).length > 0)
+      .map(c => dispatchDocsHtml(docInput(c).input, dispatchKindsFor(c.method, kinds))).join('\n');
+    if (!body) { setBusy(false); toast.info('고른 곳은 통합 부채증명서 대상이라 만들 문서가 없어요.'); return; }
     const pdf = await renderTextPdf(wrapDispatchHtml(body, '채권자 발송 묶음'), { title: '채권자 발송 묶음', pageNumbers: false });
     setBusy(false);
     if (pdf.ok === false) { toast.error(pdf.message); return; }
@@ -183,7 +188,7 @@ export default function CreditorDispatchPanel({ officeId, caseKey, debtorName, p
         <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2"><Send className="w-4 h-4 text-[#1E3A5F]" aria-hidden="true" />채권자 발송 (대리인 선임 통지·부채증명서 발급 요청)</h3>
         <button type="button" onClick={() => void load()} aria-label="새로고침" className="w-9 h-9 rounded-xl border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50"><RefreshCw className="w-4 h-4" /></button>
       </div>
-      <p className="text-xs text-slate-600 leading-relaxed">부채증명 장부의 채권자마다 문서를 만들어 사건 서류함에 저장해요. 문안을 확인한 뒤 보내고, 보낸 날과 회신을 기록하세요. 팩스 자동 발송은 아직 열리지 않았어요. 팩스로 보냈다면 '보냄 기록'에 접수 번호를 남겨 주세요.</p>
+      <p className="text-xs text-slate-600 leading-relaxed">통합 부채증명서 대상 채권자에게는 발급 요청서를 빼고 만들어요. 부채증명 장부의 채권자마다 문서를 만들어 사건 서류함에 저장해요. 문안을 확인한 뒤 보내고, 보낸 날과 회신을 기록하세요. 팩스 자동 발송은 아직 열리지 않았어요. 팩스로 보냈다면 '보냄 기록'에 접수 번호를 남겨 주세요.</p>
       {officeMissing && (
         <p role="status" className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">사무소 이름·주소·전화(또는 팩스)가 비어 있어요. 설정 › 사무소 설정 › 사무소 정보를 먼저 채우면 문서에 들어가요.</p>
       )}

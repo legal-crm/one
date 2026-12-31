@@ -6,8 +6,14 @@
 import type { RepaymentCreditor } from '../repayment/repaymentTypes';
 
 export type CertStatus = 'pending' | 'requested' | 'received' | 'verified' | 'applied' | 'unavailable';
-export type CertMethod = 'agency' | 'office' | 'client' | 'other';
-export type CertSource = 'client' | 'credit_report' | 'agency' | 'bank' | 'office';
+export type CertMethod = 'agency' | 'office' | 'client' | 'other' | 'integrated';
+export type CertSource = 'client' | 'credit_report' | 'agency' | 'bank' | 'office' | 'mydata';
+/** 발급 트랙을 이렇게 정한 이유 (integratedCert.decideTrack) */
+export type TrackReason = 'listed' | 'scheduled' | 'not_listed' | 'excluded_claim' | 'public_charge' | 'missing_in_integrated' | 'manual';
+export const TRACK_REASON_LABEL: Record<TrackReason, string> = {
+  listed: '통합 발급 참여 기관', scheduled: '통합 참여 예정 기관이라 개별 발급', not_listed: '통합 참여 목록에 없음',
+  excluded_claim: '통합에서 빠지는 채권', public_charge: '세금·4대보험은 직접 발급', missing_in_integrated: '통합 증명서에 안 나옴', manual: '직접 고름',
+};
 export type CertCategory = 'general' | 'tax_priority' | 'secured' | 'guarantee' | 'future_indemnity' | 'undetermined';
 export type Tri = 'yes' | 'no' | 'unknown';
 export type UnavailableReason = 'closed' | 'unknown_address' | 'individual' | 'refused' | 'assigned_pending' | 'other';
@@ -58,6 +64,8 @@ export interface DebtCertificate {
   claimedPrincipal?: number;
   fileIds: string[];
   appliedCreditorId?: string;
+  trackReason?: TrackReason;
+  integratedId?: string;
   verifiedAt?: string;
   appliedAt?: string;
   note?: string;
@@ -67,8 +75,8 @@ export interface DebtCertificate {
 export const STATUS_LABEL: Record<CertStatus, string> = {
   pending: '요청 전', requested: '요청함', received: '받음', verified: '값 확인', applied: '반영', unavailable: '발급 불가',
 };
-export const METHOD_LABEL: Record<CertMethod, string> = { agency: '대행사', office: '사무소 직접(팩스 등)', client: '의뢰인 직접', other: '기타' };
-export const SOURCE_LABEL: Record<CertSource, string> = { client: '의뢰인 진술', credit_report: '신용정보 조회', agency: '대행사 추가', bank: '통장·카드 내역', office: '사무소 추가' };
+export const METHOD_LABEL: Record<CertMethod, string> = { integrated: '통합 부채증명서', agency: '대행사', office: '사무소 직접(팩스 등)', client: '의뢰인 직접', other: '기타' };
+export const SOURCE_LABEL: Record<CertSource, string> = { client: '의뢰인 진술', credit_report: '신용정보 조회', mydata: '마이데이터 조회', agency: '대행사 추가', bank: '통장·카드 내역', office: '사무소 추가' };
 export const CATEGORY_LABEL: Record<CertCategory, string> = {
   general: '일반', tax_priority: '조세·공과금(우선)', secured: '물적담보', guarantee: '보증채무', future_indemnity: '장래구상권', undetermined: '미확정',
 };
@@ -80,7 +88,7 @@ export const ALT_PROOF_LABEL: Record<AltProof, string> = {
 };
 /** 산정근거 문서 종류 (로패스 14가지 + 대체 소명) */
 export const DOC_TYPES = [
-  '부채증명서', '부채증명원', '부채잔액증명서', '부채확인서', '잔고증명서', '대출증명서', '채무확인서', '채무승인서',
+  '부채증명서', '통합 부채증명서', '부채증명원', '부채잔액증명서', '부채확인서', '잔고증명서', '대출증명서', '채무확인서', '채무승인서',
   '금융거래확인서', '자료송부서', '채무잔액확인서', '특수채권채무확인서', '대출잔액증명서',
 ] as const;
 

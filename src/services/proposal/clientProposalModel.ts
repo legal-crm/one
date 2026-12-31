@@ -224,7 +224,7 @@ export function proposalTimeline(procedure: ProposalProcedure, months?: number):
 
 // ── 준비 서류 (대표 목록 — 정확한 목록은 계약 뒤 사무소가 '내 사건'에서 요청) ──
 export function proposalPrepDocs(procedure: ProposalProcedure, s: ProposalInputSummary): string[] {
-  const docs = ['신분증', '주민등록등본·초본', '가족관계증명서', '금융회사별 부채증명서(사무소 안내에 따라)'];
+  const docs = ['신분증', '주민등록등본·초본', '가족관계증명서', '부채증명서(통합 또는 금융회사별, 사무소 안내에 따라)'];
   const emp = s.employmentType || '';
   if (emp === 'salary' || emp === 'both') docs.push('최근 급여명세서·원천징수영수증');
   if (emp === 'business' || emp === 'both') docs.push('사업자등록증·부가가치세 과세표준증명·종합소득세 신고서');

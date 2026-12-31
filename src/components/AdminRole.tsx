@@ -23,6 +23,7 @@ import { DEFAULT_PROHIBITED_EXPRESSIONS, findProhibitedExpressions } from '../se
 import { REVIEW_CONSENT_METHOD_LABEL, type ReviewConsentMethod } from '../types';
 import LegalDocumentsPanel from './admin/LegalDocumentsPanel';
 import CreditorRegistryPanel from './admin/CreditorRegistryPanel';
+import IntegratedInstitutionsPanel from './admin/IntegratedInstitutionsPanel';
 import PlatformFeaturesPanel from './admin/PlatformFeaturesPanel';
 import ComplianceTermsPanel from './admin/ComplianceTermsPanel';
 import { loadPlatformComplianceTerms } from '../services/compliance/platformTermsService';
@@ -4765,6 +4766,7 @@ export default function AdminRole({
               {isSupabaseConfigured && <ComplianceTermsPanel />}
               {isSupabaseConfigured && <DebtProgramsPanel />}
               {isSupabaseConfigured && <CreditorRegistryPanel />}
+              {isSupabaseConfigured && <IntegratedInstitutionsPanel />}
               <div className="bg-[#111622] p-6 md:p-8 rounded-2xl border border-[#1E293B]/60 text-left space-y-6">
                 <div>
                   <h3 className="font-extrabold text-lg text-white flex items-center gap-2">

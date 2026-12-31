@@ -309,6 +309,7 @@ export default function ContractWizard({ contract: initialContract, onClose, onS
           deliveryFee: computed.deliveryFee,
           stampFee: computed.stampFee,
           debtCertFee: computed.debtCertFee,
+          debtCertCount: undefined,
           debtCertUnitFee: unitFee,
           deliveryUnitFee: deliveryUnitFee,
         },
@@ -1015,6 +1016,7 @@ export default function ContractWizard({ contract: initialContract, onClose, onS
                             deliveryFee: auto.deliveryFee,
                             stampFee: auto.stampFee,
                             debtCertFee: auto.debtCertFee,
+                            debtCertCount: undefined,
                             deliveryUnitFee: DELIVERY_UNIT_FEE_KRW,
                             debtCertUnitFee: getDefaultDebtCertUnitFee(),
                             isCustomized: false,
@@ -1050,7 +1052,7 @@ export default function ContractWizard({ contract: initialContract, onClose, onS
                         onChange={e => {
                           const unit = Math.max(0, +e.target.value);
                           update({
-                            courtCosts: { ...c.courtCosts, debtCertUnitFee: unit, debtCertFee: credCount * unit, isCustomized: true }
+                            courtCosts: { ...c.courtCosts, debtCertUnitFee: unit, debtCertFee: (c.courtCosts.debtCertCount ?? credCount) * unit, isCustomized: true }
                           });
                         }}
                         className="w-full px-2 py-1 bg-white border rounded text-xs font-bold"
@@ -1082,7 +1084,7 @@ export default function ContractWizard({ contract: initialContract, onClose, onS
                               ...c.courtCosts,
                               creditorCount: num,
                               deliveryFee: calculateCourtCosts(num, unitDebt, unitDel).deliveryFee,
-                              debtCertFee: num * unitDebt,
+                              debtCertFee: (c.courtCosts.debtCertCount ?? num) * unitDebt,
                             }
                           });
                         }}
@@ -1142,8 +1144,21 @@ export default function ContractWizard({ contract: initialContract, onClose, onS
                 <div className="bg-white p-3 rounded-xl border border-slate-200">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-bold text-slate-700">부채증명서 발급 비용</label>
-                    <span className="text-xs text-slate-400 font-mono">
-                      {credCount}곳 × {(c.courtCosts.debtCertUnitFee || getDefaultDebtCertUnitFee()).toLocaleString()}원
+                    <span className="text-xs text-slate-500 font-mono flex items-center gap-1">
+                      대행
+                      <input
+                        type="number"
+                        min={0}
+                        aria-label="대행으로 발급할 곳 수"
+                        value={c.courtCosts.debtCertCount ?? credCount}
+                        onChange={e => {
+                          const n = Math.max(0, +e.target.value);
+                          const unit = c.courtCosts.debtCertUnitFee || getDefaultDebtCertUnitFee();
+                          update({ courtCosts: { ...c.courtCosts, debtCertCount: n, debtCertFee: n * unit, isCustomized: true } });
+                        }}
+                        className="w-12 px-1.5 py-0.5 border border-slate-200 rounded text-center text-xs font-bold"
+                      />
+                      곳 × {(c.courtCosts.debtCertUnitFee || getDefaultDebtCertUnitFee()).toLocaleString()}원
                     </span>
                   </div>
                   <div className="flex items-center gap-2 mt-1">
@@ -1157,6 +1172,7 @@ export default function ContractWizard({ contract: initialContract, onClose, onS
                     />
                     <span className="text-xs text-slate-600 font-bold shrink-0">원</span>
                   </div>
+                  <p className="mt-1 text-[11px] text-slate-500">통합 부채증명서로 받는 곳은 대행비가 들지 않아요. 통합 발급 5,000원은 의뢰인이 직접 결제해요.</p>
                 </div>
               </div>
             </div>
@@ -2617,7 +2633,7 @@ export default function ContractWizard({ contract: initialContract, onClose, onS
                   {debtCertFee > 0 && (
                     <tr>
                       <td className="p-2 font-bold bg-slate-50 text-indigo-900">부채증명서 발급 대행비</td>
-                      <td className="p-2 text-indigo-800">채권 금융기관 발급 대행 (채권자 {credCount}곳)</td>
+                      <td className="p-2 text-indigo-800">채권 금융기관 발급 대행 ({c.courtCosts?.debtCertCount ?? credCount}곳)</td>
                       <td className="p-2 text-right font-bold text-indigo-900">{debtCertFee.toLocaleString()}원</td>
                     </tr>
                   )}

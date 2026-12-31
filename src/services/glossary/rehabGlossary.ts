@@ -124,7 +124,7 @@ export const REHAB_GLOSSARY: Record<string, GlossaryTerm> = {
   },
   debtCertificate: {
     term: '부채증명서',
-    plain: '금융회사가 발급하는, 남은 채무 원금·이자를 적은 서류예요. 채권자목록의 근거가 돼요.',
+    plain: '금융회사가 발급하는, 남은 채무 원금·이자를 적은 서류예요. 채권자목록의 근거가 돼요. 참여 기관의 빚은 마이데이터에서 통합 부채증명서 한 장으로 받을 수도 있어요.',
   },
   baseDate: {
     term: '산정기준일',

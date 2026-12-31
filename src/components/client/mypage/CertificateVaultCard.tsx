@@ -26,7 +26,7 @@ export default function CertificateVaultCard({ vm }: { vm: MyPageModel }) {
               <Badge tone="info">실무 협조</Badge>
             </h3>
             <p className="mt-1 text-sm leading-relaxed text-slate-600 break-keep">
-              개인회생·파산 사건 진행을 위해 10~30여 개 금융기관의 부채증명서를 발급받아야 합니다. 아래 두 가지 방법 중 편하신 방식으로 협조해 주세요.
+              통합 부채증명서에 참여한 기관은 본인이 마이데이터에서 직접 발급하므로 인증서를 사무소에 맡기지 않아도 돼요. 그 밖의 기관 발급은 아래 두 가지 방법 중 편하신 방식으로 협조해 주세요.
             </p>
           </div>
         </div>

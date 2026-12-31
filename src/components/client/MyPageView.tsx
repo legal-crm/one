@@ -8,6 +8,7 @@ import MyPageCompactView from './mypage/MyPageCompactView';
 import MyCaseDetails from './mypage/MyCaseDetails';
 import MyPageModals from './mypage/MyPageModals';
 import MyServerCasesCard from './mypage/MyServerCasesCard';
+import MyIntegratedCertRequests from './mypage/MyIntegratedCertRequests';
 
 /**
  * '내 사건' 화면의 사건 진행 · 회생동행 영역 (MY-1, 이전 이름 '마이페이지')
@@ -57,6 +58,7 @@ export default function MyPageView(props: MyPageViewProps) {
       {(
         <div className="space-y-6 animate-fadeIn">
           {/* 서버 사건 기록 (사무소가 기록한 단계·날짜, CM-11) + 직접 등록한 사건 */}
+          {vm.isLoggedIn && <MyIntegratedCertRequests />}
           <MyServerCasesCard
             isLoggedIn={vm.isLoggedIn}
             registerScopeId={activeRequest?.id || requests[0]?.id || companionFallbackIds?.[0]}

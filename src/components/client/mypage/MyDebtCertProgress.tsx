@@ -24,9 +24,10 @@ export default function MyDebtCertProgress({ caseKey }: { caseKey: string }) {
         <div className="rounded-xl bg-amber-50 border border-amber-200 p-2.5 text-xs text-amber-900 space-y-1">
           <p className="font-bold flex items-center gap-1"><AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" /> 발급 중에 알아 두세요</p>
           <ul className="list-disc pl-4 space-y-0.5">
+            <li>법원 제출용 통합 부채증명서는 사무소가 안내한 뒤에 발급해 주세요.</li>
             <li>증명서를 발급하면 해당 금융기관의 카드·계좌 이용이 멈출 수 있어요. 급여·자동이체 계좌는 미리 사무소와 상의해 주세요.</li>
             <li>금융기관에서 본인 확인 전화가 올 수 있어요. 받으셔서 확인해 주세요.</li>
-            <li>인감증명서가 채권자 수만큼 더 필요할 수 있어요. 사무소가 안내한 부수를 준비해 주세요.</li>
+            <li>대행업체를 통해 발급하는 곳은 인감증명서가 더 필요할 수 있어요. 사무소가 안내한 부수를 준비해 주세요.</li>
           </ul>
         </div>
       )}

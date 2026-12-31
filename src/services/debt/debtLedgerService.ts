@@ -1,5 +1,7 @@
 import { supabase, isSupabaseConfigured } from '../../supabaseClient';
-import type { CertCategory, CertMethod, CertSource, CertStatus, DebtCertificate, Tri } from './debtLedgerRules';
+import type { CertCategory, CertMethod, CertSource, CertStatus, DebtCertificate, TrackReason, Tri } from './debtLedgerRules';
+import { decideTrack } from './integratedCert';
+import { loadIntegratedOverride } from './integratedCertService';
 
 // ============================================================
 // 부채증명 장부 서버 서비스 (DC-2, 20261031001800)
@@ -25,6 +27,7 @@ const mapCert = (r: any): DebtCertificate => ({
   attrs: { guarantee: (r.attrs?.guarantee || 'unknown') as Tri, futureIndemnity: (r.attrs?.futureIndemnity || 'unknown') as Tri, secured: (r.attrs?.secured || 'unknown') as Tri },
   claimedPrincipal: r.claimed_principal ?? undefined, fileIds: r.file_ids || [], appliedCreditorId: r.applied_creditor_id || undefined,
   verifiedAt: r.verified_at || undefined, appliedAt: r.applied_at || undefined, note: r.note || undefined, version: r.version,
+  trackReason: r.track_reason || undefined, integratedId: r.integrated_request_id || undefined,
 });
 
 function certRow(c: Partial<DebtCertificate>): Record<string, unknown> {
@@ -48,6 +51,8 @@ function certRow(c: Partial<DebtCertificate>): Record<string, unknown> {
   if ('fileIds' in c) row.file_ids = c.fileIds || [];
   if ('appliedCreditorId' in c) row.applied_creditor_id = c.appliedCreditorId || null;
   if ('note' in c) row.note = c.note || null;
+  if ('trackReason' in c) row.track_reason = c.trackReason || null;
+  if ('integratedId' in c) row.integrated_request_id = c.integratedId || null;
   return row;
 }
 
@@ -69,11 +74,16 @@ export async function loadDebtCertificateFileRefs(caseKey: string): Promise<R<Ar
   return { ok: true, data: (data || []).map((r: any) => ({ seq: r.seq, creditorName: r.creditor_name, fileIds: r.file_ids || [] })) };
 }
 
-export interface NewCertInput { creditorName: string; seq: number; source?: CertSource; method?: CertMethod; claimedPrincipal?: number; category?: CertCategory; status?: CertStatus; branch?: string }
+export interface NewCertInput { creditorName: string; seq: number; source?: CertSource; method?: CertMethod; claimedPrincipal?: number; category?: CertCategory; status?: CertStatus; branch?: string; trackReason?: TrackReason }
 
 export async function addDebtCertificates(officeId: string, caseKey: string, rows: NewCertInput[]): Promise<R<DebtCertificate[]>> {
   if (rows.length === 0) return { ok: true, data: [] };
-  const payload = rows.map(r => ({ ...certRow({ ...r, source: r.source || 'office', method: r.method || 'agency', category: r.category || 'general', status: r.status || 'pending' }), office_id: officeId, case_key: caseKey }));
+  // 발급 방법을 안 정했으면 채권자 이름으로 트랙을 판정한다 (통합·대행·직접)
+  const override = rows.some(r => !r.method) ? await loadIntegratedOverride() : {};
+  const payload = rows.map(r => {
+    const track = r.method ? { method: r.method, reason: r.trackReason || 'manual' as const } : decideTrack({ creditorName: r.creditorName, category: r.category }, override);
+    return { ...certRow({ ...r, source: r.source || 'office', method: track.method, trackReason: track.reason, category: r.category || 'general', status: r.status || 'pending' }), office_id: officeId, case_key: caseKey };
+  });
   const { data, error } = await supabase.from('debt_certificates').insert(payload).select('*');
   if (error) return { ok: false, message: msg(error, '채권자 줄을 추가하지 못했어요.') };
   notify();
@@ -150,7 +160,7 @@ export async function migrateLegacyDebtOrder(officeId: string, caseKey: string, 
     const items: any[] = Array.isArray(order?.items) ? order.items : [];
     if (existingCount === 0 && items.length) {
       const r = await addDebtCertificates(officeId, caseKey, items.filter(i => i?.creditorName).slice(0, 80).map((i, idx) => ({
-        creditorName: String(i.creditorName), seq: idx + 1, source: 'client', method: 'agency',
+        creditorName: String(i.creditorName), seq: idx + 1, source: 'client',
         claimedPrincipal: Number(i.expectedPrincipal) || undefined, branch: i.branchName || undefined, status: order.orderStatus && order.orderStatus !== 'draft' ? 'requested' : 'pending',
       })));
       if (r.ok === false) return 0;

@@ -37,6 +37,8 @@ import { CARRIER_LIST, getCarrierTrackingUrl, getCarrierLabel } from '../../../u
 import SmartDocumentDropzone from './SmartDocumentDropzone';
 import CorrectionPrepCard from './CorrectionPrepCard';
 import DebtLedgerPanel from '../debt/DebtLedgerPanel';
+import { useDebtLedgerStatus } from '../../../hooks/useDebtLedgerStatus';
+import { trackGroups } from '../../../services/debt/integratedCert';
 import CreditorDispatchPanel from '../debt/CreditorDispatchPanel';
 import { isBankruptcyCaseType } from '../../../services/cases/caseTypeOf';
 import CertificateVaultCard from '../vault/CertificateVaultCard';
@@ -143,7 +145,12 @@ export default function Stage3DocumentsHubView({
     loadDebtCertificateOrder(clientRequest.id)?.items?.length ||
     0
   );
-  const requiredSealCount = ApplicationDocTemplateService.getRequiredSealCertCount(creditorCount);
+  // 부채증명 장부가 있으면 인감 부수는 개별(대행·사무소) 발급 곳만 센다. 통합 대상은 인감이 필요 없다
+  const sealLedger = useDebtLedgerStatus(officeId, clientRequest.id).rows || [];
+  const agencySealBase = sealLedger.length ? trackGroups(sealLedger).individual : null;
+  const requiredSealCount = agencySealBase === 0 ? 3 : ApplicationDocTemplateService.getRequiredSealCertCount(agencySealBase ?? creditorCount);
+  const sealText = agencySealBase === null ? undefined
+    : agencySealBase === 0 ? '3부 (개별 발급 없음 · 소송 위임용)' : `${requiredSealCount}부 (개별 발급 ${agencySealBase}곳 + 5부)`;
 
   // 1차 실물 등기 및 배송추적 상태
   const [postalCarrier, setPostalCarrier] = useState<string>(crmExt?.postalCarrier || '');
@@ -1029,7 +1036,7 @@ export default function Stage3DocumentsHubView({
                   <div className="flex items-center justify-between">
                     <span className="text-slate-600 font-medium">인감증명서 필수 부수:</span>
                     <span className="font-bold text-slate-900 tabular-nums">
-                      채권사 {creditorCount}곳 + 5부 = <strong className="text-indigo-600">총 {requiredSealCount}부 필수</strong>
+                      {sealText ? <strong className="text-indigo-600">{sealText}</strong> : <>채권사 {creditorCount}곳 + 5부 = <strong className="text-indigo-600">총 {requiredSealCount}부 필수</strong></>}
                     </span>
                   </div>
 
@@ -1435,6 +1442,7 @@ export default function Stage3DocumentsHubView({
         clientName={clientRequest.clientName}
         clientPhone={clientRequest.phone}
         creditorCount={creditorCount}
+        sealText={sealText}
         initialPhase={batchPresetPhase}
         unsubmittedDocs={docList.filter(d => ['NOT_REQUESTED', 'REQUESTED', 'SUPPLEMENT_NEEDED'].includes(d.status)).map(d => ({
           id: d.id,

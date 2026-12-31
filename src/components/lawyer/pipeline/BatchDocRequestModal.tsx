@@ -22,6 +22,8 @@ interface BatchDocRequestModalProps {
   clientName: string;
   clientPhone?: string;
   creditorCount?: number;
+  /** 부채증명 장부가 있으면 개별 발급 곳 기준 인감 부수 문구 */
+  sealText?: string;
   initialPhase?: 1 | 2;
   unsubmittedDocs: BatchDocItem[];
   /** 실제 발송 결과를 돌려줘야 함 (이전: void → 결과와 무관하게 '전송되었습니다' 표시) */
@@ -34,6 +36,7 @@ export default function BatchDocRequestModal({
   clientName,
   clientPhone = '',
   creditorCount = 0,
+  sealText,
   initialPhase,
   unsubmittedDocs,
   onConfirmBatchSend,
@@ -317,13 +320,13 @@ export default function BatchDocRequestModal({
 `[${officeName}]
 ${clientName}님, 개인회생 신속 착수를 위한 [1차 기본서류] 빠른등기 안내입니다.
 
-금융기관 부채증명서 발급 대행(약 7일 소요)을 위해 아래 실물 서류를 빠른 등기우편으로 발송해 주세요.
+부채증명서 발급과 사건 준비를 위해 아래 실물 서류를 빠른 등기우편으로 발송해 주세요. (통합 부채증명서는 사무소가 따로 안내해 드려요)
 
 ■ 요청 서류: ${selectedIds.length}건
 1. 주민등록등본 및 초본 각 1부
 2. 가족관계증명서 및 혼인관계증명서 (상세)
 3. 신분증 사본 및 인감도장 실물
-4. 인감증명서 ${creditorCount > 0 ? `${creditorCount + 5}부 (채권사 ${creditorCount}곳 + 5부)` : '[채권사 수 + 5]부 (채권사 수 확인 후 안내)'}
+4. 인감증명서 ${sealText ?? (creditorCount > 0 ? `${creditorCount + 5}부 (채권사 ${creditorCount}곳 + 5부)` : '[채권사 수 + 5]부 (채권사 수 확인 후 안내)')}
 5. 지방세 세목별 과세증명서 (최근 5년)
 
 등기 주소: ${officeAddress}

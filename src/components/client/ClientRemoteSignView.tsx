@@ -638,7 +638,7 @@ export default function ClientRemoteSignView({ cid, token }: Props) {
   const courtRows = [
     { label: `송달료${creditorCount ? ` (채권자 ${creditorCount}곳 기준)` : ''}`, amount: cc?.deliveryFee || 0 },
     { label: '인지대', amount: cc?.stampFee || 0 },
-    { label: `부채증명서 발급 대행비${creditorCount ? ` (${creditorCount}곳)` : ''}`, amount: cc?.debtCertFee || 0 },
+    { label: `부채증명서 발급 대행비${(cc?.debtCertCount ?? creditorCount) ? ` (${cc?.debtCertCount ?? creditorCount}곳)` : ''}`, amount: cc?.debtCertFee || 0 },
     { label: '변제예납금(법원 보관금)', amount: cc?.provisionalDeposit || 0 },
     { label: '기타 공과금·실비', amount: cc?.miscFee || 0 },
   ].filter(r => r.amount > 0);
